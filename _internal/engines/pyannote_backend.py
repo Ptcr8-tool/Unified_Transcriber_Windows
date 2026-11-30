@@ -178,7 +178,7 @@ def emit_gui_progress(stage: str, completed: float, total: float, text: str = ''
 
 def transcribe_whisper_words(
     audio_path: Path, model_size: str, device: str, compute_type: str | None,
-    on_progress=None,
+    on_progress=None, single_track=False,
 ) -> list[TranscriptItem]:
     initialize_cuda_libraries(device)
     try:
@@ -214,6 +214,7 @@ def transcribe_whisper_words(
         fallback_segments.append(
             TranscriptItem(float(segment.start), float(segment.end), "UNKNOWN", segment_text)
         )
+        before = len(words)
         if segment.words:
             for word in segment.words:
                 text = getattr(word, "word", "") or ""
@@ -227,6 +228,8 @@ def transcribe_whisper_words(
                         )
                     )
 
+        if single_track and len(words) == before and segment_text:
+            words.append(fallback_segments[-1])
         if on_progress is not None and segment_number % 10 == 0:
             on_progress(list(fallback_segments))
     if on_progress is not None:
@@ -316,7 +319,7 @@ def transcribe_qwen_words(
     device: str,
     chunk_dir: Path,
     max_new_tokens: int,
-    on_progress=None,
+    on_progress=None, single_track=False,
 ) -> list[TranscriptItem]:
     try:
         import torch
@@ -374,6 +377,14 @@ def transcribe_qwen_words(
     items: list[TranscriptItem] = []
     try:
         for index, (chunk_path, offset, overlap) in enumerate(chunks, start=1):
+            if single_track:
+                try:
+                    from .parallel_track_support import pcm_is_silent
+                except ImportError:
+                    from parallel_track_support import pcm_is_silent
+                if pcm_is_silent(chunk_path):
+                    print(f'無音区間を認識せず保持: {index}/{len(chunks)}')
+                    continue
             print(f"Qwen音声認識・タイムスタンプ付与中: {index}/{len(chunks)}")
             results = model.transcribe(
                 audio=str(chunk_path),

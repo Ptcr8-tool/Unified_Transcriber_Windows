@@ -15,6 +15,7 @@ except ImportError:  # standalone Python invocation from the engines directory
 import argparse
 import gc
 import json
+import math
 import sys
 import tempfile
 import wave
@@ -152,7 +153,18 @@ def transcribe_whisper_words(
             TranscriptItem(float(segment.start), float(segment.end), "UNKNOWN", segment_text)
         )
         before = len(words)
-        if segment.words:
+        if single_track:
+            candidates=[w for w in (segment.words or []) if (getattr(w,'word','') or '').strip()]
+            def valid_word(word):
+                try:
+                    start,end=float(word.start),float(word.end)
+                    return math.isfinite(start) and math.isfinite(end) and 0<=start<=end
+                except (ValueError,TypeError,AttributeError):
+                    return False
+            if candidates and all(valid_word(w) for w in candidates):
+                words.extend(TranscriptItem(float(w.start),float(w.end),'UNKNOWN',w.word)
+                             for w in candidates)
+        elif segment.words:
             for word in segment.words:
                 text = getattr(word, "word", "") or ""
                 if text.strip():

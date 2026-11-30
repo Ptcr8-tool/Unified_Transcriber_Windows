@@ -13,6 +13,7 @@ except ImportError:  # standalone Python invocation from the engines directory
 import argparse
 import errno
 import json
+import math
 import os
 import re
 import shutil
@@ -301,10 +302,15 @@ def create_transcript(media_path: Path, model_size: str, language: str,
                 from parallel_track_support import render_single_track
             items = []
             for segment in segments:
-                words = [w for w in segment.get('words', ())
-                         if w.get('start') is not None and w.get('end') is not None
-                         and str(w.get('word','')).strip()]
-                if words:
+                words = [w for w in (segment.get('words') or ())
+                         if str(w.get('word','')).strip()]
+                def valid_word(word):
+                    try:
+                        start,end=float(word['start']),float(word['end'])
+                        return math.isfinite(start) and math.isfinite(end) and 0<=start<=end
+                    except (KeyError,ValueError,TypeError):
+                        return False
+                if words and all(valid_word(w) for w in words):
                     items.extend(TranscriptEntry(float(w['start']),float(w['end']),
                                                  'SPEAKER_00',w['word']) for w in words)
                 else:

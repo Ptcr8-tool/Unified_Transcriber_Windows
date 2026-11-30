@@ -5,8 +5,10 @@ previous outputs, even from the same folder, never become input or get replaced.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
+import csv
+import io
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 import os
@@ -21,7 +23,7 @@ from engines.parallel_track_support import timestamp_ms
 from engines.worker_io import write_transcript_atomic
 from media_tools import AUDIO_FORMATS, audio_codec_args, run_ffmpeg
 from process_control import check_cancel
-from transcript_tools import TRANSCRIPT_LINE, CSV_COLUMNS, serialize_csv, encode_escaped_text
+from transcript_tools import TRANSCRIPT_LINE, CSV_COLUMNS, encode_escaped_text
 
 AUDIO_EXTENSIONS = frozenset(('.aac','.m4a','.mp3','.wav','.flac','.ogg',
                              '.opus','.wma','.aif','.aiff','.caf','.mka'))
@@ -166,18 +168,24 @@ def render_text(rows: Sequence[Utterance], *, blank_lines=0, header='', tracks=(
     if header:
         prefix += '# ' + header + '\n'
     for t in tracks:
-        prefix += f'# {t.speaker} ← {t.path.name} / offset={t.offset_ms/1000:.3f}s\n'
+        safe_file=' '.join(t.path.name.splitlines())
+        prefix += f'# {t.speaker} ← {safe_file} / offset={t.offset_ms/1000:.3f}s\n'
     prefix += '--- 文字起こし本文 ---\n\n'
     lines = [f'[{timestamp_ms(u.time_ms)}] {u.speaker}: {encode_escaped_text(u.text)}' for u in rows]
     return prefix + ('\n'*(blank_lines+1)).join(lines) + ('\n' if lines else '')
 
 def render_csv(rows: Sequence[Utterance], *, model='', asr='', device='', when='') -> str:
-    # Stable app CSV columns; include the actual participant's original filename
-    # in every utterance. serialize_csv preserves source-specific metadata refs.
-    return serialize_csv([{**dict.fromkeys(CSV_COLUMNS,''),
-        'timestamp':timestamp_ms(u.time_ms),'speaker':u.speaker,'text':u.text,
-        'source_file':u.source_file,'transcribed_at':when,
-        'model':model,'asr':asr,'device':device} for u in rows])
+    # Stable nine-column app CSV, with the original participant file explicitly
+    # present in EVERY row so spreadsheets do not need metadata references.
+    output=io.StringIO(newline='')
+    writer=csv.DictWriter(output,fieldnames=CSV_COLUMNS,lineterminator='\r\n')
+    writer.writeheader()
+    for u in rows:
+        writer.writerow({**dict.fromkeys(CSV_COLUMNS,''),
+            'timestamp':timestamp_ms(u.time_ms),'speaker':u.speaker,'text':u.text,
+            'source_file':u.source_file,'transcribed_at':when,
+            'model':model,'asr':asr,'device':device})
+    return output.getvalue()
 
 def result_directory(plan: ParallelPlan) -> Path:
     root = plan.output_root.resolve()
@@ -285,7 +293,15 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
     def save_manifest():
         manifest['outputs'] = [p.relative_to(folder).as_posix() for p in files]
         manifest['errors'] = errors.copy()
-        write_transcript_atomic(folder/'tracks.json',json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
+        temp=folder/('.tracks.'+uuid.uuid4().hex+'.tmp')
+        try:
+            with temp.open('x',encoding='utf-8',newline='\n') as out:
+                out.write(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(temp,folder/'tracks.json')
+        finally:
+            temp.unlink(missing_ok=True)
     def issue(message):
         errors.append(message)
         report(message)
@@ -313,7 +329,8 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             if cancelled or (cancel is not None and cancel.is_set()):
                 cancelled=True
                 break
-            raw=track_folder/f'{index+1:03d}.txt'
+            name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',track.speaker).strip(' .')[:60] or 'speaker'
+            raw=track_folder/f'{index+1:03d}-{name}.txt'
             try:
                 report(f'文字起こし {index+1}/{len(plan.tracks)}: {track.speaker} / {track.path.name}')
                 transcribe(track,raw,index,len(plan.tracks))

@@ -52,6 +52,8 @@ ENGLISH = {
     '標準録画を取り込み・文字起こし…': 'Import & transcribe a recording…',
     'TXT結合…': 'Merge TXT…',
     '音声結合・動画から音声を抽出…': 'Merge/extract audio…',
+    'パラレル音声の文字起こし・ミックス…': 'Parallel audio transcription & mix…',
+    '話者別に同期された音声を時刻順で文字起こし・Mixします': 'Transcribe and mix synchronized participant tracks by time',
     'CSV結合…': 'Merge CSV…',
     'TXT ⇔ CSV変換…': 'TXT ⇔ CSV conversion…',
     '話者名を設定…': 'Edit speaker names…',

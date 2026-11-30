@@ -60,7 +60,7 @@ class NavigationPanelTests(StudioGUIFixture):
             with self.subTest(label=label):
                 menu = self.open_menu(label)
                 self.assertFalse(menu.group_buttons)
-                self.assertEqual(len(menu.action_buttons), 5)
+                self.assertEqual(len(menu.action_buttons), 6 if label=='ツール' else 5)
                 actions = list(menu.action_buttons.values())
                 for action in actions:
                     self.assertIs(self.root.focus_get(), action)

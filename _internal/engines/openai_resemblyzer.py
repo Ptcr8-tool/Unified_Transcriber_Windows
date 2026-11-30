@@ -13,6 +13,7 @@ except ImportError:  # standalone Python invocation from the engines directory
 import argparse
 import errno
 import json
+import math
 import os
 import re
 import shutil
@@ -234,7 +235,8 @@ def create_transcript(media_path: Path, model_size: str, language: str,
                       max_speakers: int, threshold: float, speakers: int | None,
                       device_choice: str = "auto",
                       diarization_unit: str = "utterance", segment_length: float = 20.,
-                      caption_max_chars=None, caption_max_seconds=5.0) -> list[str]:
+                      caption_max_chars=None, caption_max_seconds=5.0,
+                      single_track: bool = False) -> list[str]:
     import librosa
     import torch
     import whisper
@@ -257,6 +259,8 @@ def create_transcript(media_path: Path, model_size: str, language: str,
         print("音声を抽出中...")
         extract_wav(media_path, wav_path)
         audio, sample_rate = librosa.load(str(wav_path), sr=16000, mono=True)
+        if single_track and not audio.any():
+            return []
 
         print("Whisperで文字起こし中...")
         emit_setup_progress('モデルを準備中', detail='OpenAI Whisper')
@@ -276,7 +280,8 @@ def create_transcript(media_path: Path, model_size: str, language: str,
             language=language_arg,
             fp16=(device == "cuda"),
             verbose=False,
-            condition_on_previous_text=True,
+            condition_on_previous_text=not single_track,
+            **({'word_timestamps': True} if single_track else {}),
             **asr_hint_options('openai', model=asr_model, whisper_module=whisper, language=language_arg),
         )
         segments_for_preview = result.get('segments', [])
@@ -290,6 +295,29 @@ def create_transcript(media_path: Path, model_size: str, language: str,
         if device == "cuda":
             torch.cuda.empty_cache()
         segments = result.get("segments", [])
+        if single_track:
+            try:
+                from .parallel_track_support import render_single_track
+            except ImportError:
+                from parallel_track_support import render_single_track
+            items = []
+            for segment in segments:
+                words = [w for w in (segment.get('words') or ())
+                         if str(w.get('word','')).strip()]
+                def valid_word(word):
+                    try:
+                        start,end=float(word['start']),float(word['end'])
+                        return math.isfinite(start) and math.isfinite(end) and 0<=start<=end
+                    except (KeyError,ValueError,TypeError):
+                        return False
+                if words and all(valid_word(w) for w in words):
+                    items.extend(TranscriptEntry(float(w['start']),float(w['end']),
+                                                 'SPEAKER_00',w['word']) for w in words)
+                else:
+                    items.append(TranscriptEntry(float(segment['start']),float(segment['end']),
+                                                 'SPEAKER_00',segment.get('text','')))
+            return render_single_track(items, max_chars=caption_max_chars or 56,
+                                       max_seconds=caption_max_seconds if caption_max_chars else 6.0)
         if not segments:
             raise RuntimeError("音声から文字起こし結果を取得できませんでした。")
 

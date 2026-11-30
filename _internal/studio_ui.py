@@ -51,6 +51,7 @@ MENU_ACTION_HELP = {
     'import': '録画済みの動画を取り込み、音声を文字起こしします',
     'text_merge': '複数の文字起こしを、1つのTXTファイルにまとめます',
     'audio_merge': '複数の音声をまとめる、または動画を音声ファイルにします',
+    'parallel_audio': '話者別に同期された音声を時刻順で文字起こし・Mixします',
     'csv_merge': '複数の文字起こし結果を、1つのCSVファイルにまとめます',
     'convert': '文字起こしのTXTとCSVを相互に変換します',
     'speaker': 'SPEAKER_00などの話者ラベルを、名前に置き換えます',
@@ -479,6 +480,8 @@ class StudioView:
                                         lambda: self._dialog('concat', 'text'))
         a.audio_merge_btn = self._action(merge, 'audio_merge', '音声結合・動画から音声を抽出…',
                                          lambda: self._dialog('concat', 'audio'))
+        self._action(merge, 'parallel_audio', 'パラレル音声の文字起こし・ミックス…',
+                     lambda: self._dialog('parallel_audio'),icon='waveform')
         a.csv_merge_btn = self._action(merge, 'csv_merge', 'CSV結合…',
                                        lambda: self._dialog('concat', 'csv'))
         a.convert_btn = self._action(editing, 'convert', 'TXT ⇔ CSV変換…',

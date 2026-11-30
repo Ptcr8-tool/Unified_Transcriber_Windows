@@ -14,7 +14,7 @@ class GroupedNavigation(fixtures.StudioGUIFixture):
     def test_every_existing_menu_action_is_reachable_once_through_categories(self):
         view=self.app.ui
         expected={'live','gamebar','capture_setup','cancel_live_asr','import','text_merge','audio_merge',
-            'csv_merge','convert','speaker','bulk','setup','cuda','limits','shortcuts','hints','dnd','logs',
+            'csv_merge','parallel_audio','convert','speaker','bulk','setup','cuda','limits','shortcuts','hints','dnd','logs',
             'detached_log','export_logs','help','background','add_folder','watch','file_output','file_policy',
             'remove','select_all','clear','result','open_source','open_result','result_speaker','settings_export','settings_import','app_updates','ui_language'}
         self.assertEqual(set(view.actions),expected)
@@ -36,6 +36,7 @@ class GroupedNavigation(fixtures.StudioGUIFixture):
         tools=next(button for button in view.drawer_buttons if button.cget('text')=='ツール')
         cases=(('結合・音声の抽出','TXT結合…','concat',('text',)),
                ('結合・音声の抽出','音声結合・動画から音声を抽出…','concat',('audio',)),
+               ('結合・音声の抽出','パラレル音声の文字起こし・ミックス…','parallel_audio',()),
                ('変換・話者名','TXT ⇔ CSV変換…','convert',()),
                ('変換・話者名','話者名を設定…','speaker',()))
         for group,label,key,args in cases:

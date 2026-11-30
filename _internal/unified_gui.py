@@ -2300,12 +2300,14 @@ class UnifiedApp:
 
     def _make_ui(self):
         from hints_dialog import HintsDialog
+        from parallel_audio_ui import ParallelAudioDialog
         self.ui = StudioView(self, {
             'settings': SettingsDialog, 'setup': SetupDialog, 'bulk': BulkSetupDialog,
             'cuda': CudaTestDialog, 'concat': ConcatDialog, 'convert': TranscriptConvertDialog,
             'speaker': SpeakerEditDialog, 'live': LiveCaptureDialog,
             'gamebar': GameBarRecordingDialog, 'standard': StandardRecordingDialog,
             'watch': WatchDialog, 'hints': HintsDialog,
+            'parallel_audio': ParallelAudioDialog,
         })
 
     def show_app_updates(self):
@@ -4670,6 +4672,16 @@ class UnifiedApp:
                         messagebox.showwarning('ショートカットを登録できません',item[1],parent=self.root)
                 elif item[0]=='tray':
                     self._tray_action(item[1])
+                elif item[0]=='parallel-output':
+                    _,folder,names,result,has_transcript=item
+                    self.parallel_last_output=Path(folder)
+                    self.log('[パラレル音声] 保存先: '+folder+'\n')
+                    for name in names:self.log('[パラレル音声] '+name+'\n')
+                    if has_transcript:
+                        merged=[name for name in names if Path(name).name in ('merged.txt','merged.csv')]
+                        if merged and result=='完了':
+                            # No phantom queue row or unnecessary speaker editor.
+                            observe_workspace_event(self,('transcript-saved',folder,merged,'完了'))
                 elif item[0]=='transcript-saved':
                     _, key, names, result = item
                     paths = [Path(name) for name in names]

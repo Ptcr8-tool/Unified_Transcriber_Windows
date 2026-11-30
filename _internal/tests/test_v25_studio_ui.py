@@ -148,7 +148,8 @@ class StudioRegressionTests(StudioGUIFixture):
         cases = (
             ('live', 'live', ()), ('gamebar', 'gamebar', ()), ('import', 'standard', ()),
             ('text_merge', 'concat', ('text',)), ('audio_merge', 'concat', ('audio',)),
-            ('csv_merge', 'concat', ('csv',)), ('convert', 'convert', ()),
+            ('csv_merge', 'concat', ('csv',)), ('parallel_audio', 'parallel_audio', ()),
+            ('convert', 'convert', ()),
             ('speaker', 'speaker', ()), ('bulk', 'bulk', ()), ('setup', 'setup', ()),
             ('cuda', 'cuda', ()), ('watch', 'watch', ()),
         )

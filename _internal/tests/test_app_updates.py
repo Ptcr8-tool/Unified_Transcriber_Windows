@@ -169,6 +169,88 @@ class Metadata(unittest.TestCase):
         self.assertNotIn('sample private host', str(error.exception))
 
 
+class SystemProxyTests(unittest.TestCase):
+    def test_configured_static_proxy_and_no_proxy_bypass(self):
+        for proxies in ({'https':'proxy.example:8080'},
+                        {'https':'http://proxy.example:8080/'},
+                        {'all':'http://proxy.example:8080'}):
+            with self.subTest(proxies=proxies), patch.object(updates, 'getproxies', return_value=proxies), \
+                 patch.object(updates, 'proxy_bypass', return_value=False) as bypass:
+                self.assertEqual(updates._public_proxies(updates.RELEASE_API),
+                                 {'https':'http://proxy.example:8080'})
+                bypass.assert_called_once_with('api.github.com')
+                handler = updates._AnonymousSystemProxy()
+                handler.add_parent(Mock())
+                with patch.object(handler, 'proxy_open', return_value=None) as connect:
+                    request = Request(updates.RELEASE_API)
+                    handler.https_open(request)
+                    connect.assert_called_once_with(request, 'http://proxy.example:8080', 'https')
+                    self.assertEqual(handler.parent._update_connection, '設定済みプロキシ')
+            with patch.object(updates, 'getproxies', return_value=proxies), \
+                 patch.object(updates, 'proxy_bypass', return_value=True):
+                self.assertEqual(updates._public_proxies(updates.RELEASE_API), {})
+        with patch.object(updates, 'getproxies', return_value={}):
+            self.assertEqual(updates._public_proxies(updates.RELEASE_API), {})
+
+    def test_no_auth_or_unsupported_proxy_and_no_secret_in_error(self):
+        for value in ('http://user:secret@proxy.example:8080',
+                      'socks5://proxy.example:1080','https://proxy.example:443',
+                      'http://proxy.example:bad','http://proxy.example/path',
+                      'http://proxy.example/?secret=key','http://proxy.example:0',
+                      'http://proxy.example\nmalicious'):
+            with self.subTest(value=value), patch.object(updates, 'getproxies', return_value={'https':value}), \
+                 patch.object(updates, 'proxy_bypass', return_value=False), \
+                 patch.object(updates._AnonymousSystemProxy, 'proxy_open') as connect, \
+                 self.assertRaises(updates.UpdateUnavailable) as error:
+                updates.check_latest('2.0.0')
+            connect.assert_not_called()
+            self.assertIn('更新情報の確認', str(error.exception))
+            self.assertNotIn('secret', str(error.exception))
+            self.assertNotIn('proxy.example', str(error.exception))
+
+    def test_cdn_redirect_respects_its_own_proxy_bypass(self):
+        url = release()['assets'][0]['browser_download_url']
+        cdn = 'https://release-assets.githubusercontent.com/asset?sig=example'
+        redirect = updates._SafeRedirects(url, asset=True).redirect_request(
+            Request(url), None, 302, '', {}, cdn)
+        handler = updates._AnonymousSystemProxy()
+        handler.add_parent(Mock())
+        with patch.object(updates, 'getproxies', return_value={'https':'http://proxy.example:8080'}), \
+             patch.object(updates, 'proxy_bypass', side_effect=lambda host: host=='github.com'), \
+             patch.object(handler, 'proxy_open') as connect:
+            self.assertIsNone(handler.https_open(Request(url)))
+            self.assertEqual(handler.parent._update_connection, '直接接続')
+            handler.https_open(redirect)
+            connect.assert_called_once_with(redirect, 'http://proxy.example:8080', 'https')
+            self.assertEqual(handler.parent._update_connection, '設定済みプロキシ')
+            self.assertNotIn('Authorization', dict(redirect.header_items()))
+
+    def test_timeout_names_failed_stage_and_does_not_leak_proxy_or_signed_url(self):
+        items = [(updates.RELEASE_API,False,'更新情報の確認'),
+                 (updates.REPOSITORY_API,False,'配布元の確認'),
+                 (release()['assets'][0]['browser_download_url'],True,'セットアップEXEの取得'),
+                 (release()['assets'][1]['browser_download_url'],True,'チェックサムの取得'),
+                 (release()['assets'][2]['browser_download_url'],True,'ビルド出所証明の取得')]
+        opener = Mock()
+        opener._update_connection = '設定済みプロキシ'
+        opener.open.side_effect = updates.URLError(TimeoutError('secret-proxy-host'))
+        for url, asset, stage in items:
+            with self.subTest(stage=stage), self.assertRaises(updates.UpdateUnavailable) as error:
+                updates._read_response(url, 1024, asset=asset, opener=opener)
+            self.assertIn(stage, str(error.exception))
+            self.assertIn('設定済みプロキシ', str(error.exception))
+            self.assertIn('タイムアウト', str(error.exception))
+            self.assertNotIn('secret-proxy-host', str(error.exception))
+
+    def test_proxy_auth_tunnel_failure_is_not_mislabeled_private_repository(self):
+        opener = Mock()
+        opener.open.side_effect = updates.URLError(OSError('Tunnel connection failed: 407 private-host'))
+        with self.assertRaisesRegex(updates.UpdateUnavailable, 'プロキシ認証') as error:
+            updates.check_latest('2.0.0', opener=opener)
+        self.assertNotIn('private-host', str(error.exception))
+        self.assertNotIn('非公開リポジトリ', str(error.exception))
+
+
 class TransportGuards(unittest.TestCase):
     def test_redirects_only_allow_exact_github_asset_and_known_https_cdn(self):
         url = release()['assets'][0]['browser_download_url']
@@ -205,8 +287,8 @@ class TransportGuards(unittest.TestCase):
 
 class SlowNetworkTimeouts(unittest.TestCase):
     def test_installer_has_extended_but_bounded_transfer_timeout(self):
-        self.assertEqual(updates.REQUEST_TIMEOUT, 15)
-        self.assertGreaterEqual(updates.ASSET_REQUEST_TIMEOUT, 45)
+        self.assertEqual(updates.REQUEST_TIMEOUT, 35)
+        self.assertEqual(updates.ASSET_REQUEST_TIMEOUT, 60)
         self.assertEqual(updates.TRANSFER_TIMEOUT, 1800)
         self.assertLessEqual(updates.READ_CHUNK_BYTES, 128 * 1024)
 
@@ -232,7 +314,7 @@ class SlowNetworkTimeouts(unittest.TestCase):
         self.assertLessEqual(max(sizes), updates.READ_CHUNK_BYTES)
         self.assertEqual(progress[-1], (len(data), len(data)))
 
-    def test_metadata_retains_short_socket_timeout_and_overall_deadline(self):
+    def test_metadata_has_extended_socket_timeout_and_bounded_deadline(self):
         transport = Mock()
         transport.open.return_value = Response(b'{}', updates.RELEASE_API)
         with patch.object(updates.time, 'monotonic',

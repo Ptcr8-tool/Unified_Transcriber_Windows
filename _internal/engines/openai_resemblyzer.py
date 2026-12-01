@@ -38,7 +38,13 @@ class TranscriptEntry:
     text: str
 
 
-def format_timestamp(seconds: float) -> str:
+def format_timestamp(seconds: float, milliseconds=False) -> str:
+    if milliseconds:
+        try:
+            from .parallel_track_support import timestamp_ms
+        except ImportError:
+            from parallel_track_support import timestamp_ms
+        return timestamp_ms(max(0,round(seconds*1000)))
     total = max(0, int(seconds))
     hours, remainder = divmod(total, 3600)
     minutes, seconds = divmod(remainder, 60)
@@ -122,7 +128,7 @@ def cluster_embeddings(embeddings, max_speakers: int, threshold: float, speakers
 
 
 def format_transcript(segments, embeddings, usable_indices, raw_labels, language: str,
-                      caption_max_chars=None, caption_max_seconds=5.0) -> list[str]:
+                      caption_max_chars=None, caption_max_seconds=5.0, timestamp_ms=False) -> list[str]:
     # クラスタ番号を、音声中に最初に登場した順でSPEAKER_00...に変換。
     label_for_segment: dict[int, int] = {}
     for index, cluster in zip(usable_indices, raw_labels):
@@ -164,7 +170,7 @@ def format_transcript(segments, embeddings, usable_indices, raw_labels, language
 
     if caption_max_chars is not None:
         caption_entries = split_timed_items(entries, max_chars=caption_max_chars, max_seconds=caption_max_seconds)
-        return [f'[{format_timestamp(item.start)}] {item.speaker}: {item.text.strip()}'
+        return [f'[{format_timestamp(item.start, timestamp_ms)}] {item.speaker}: {item.text.strip()}'
                 for item in caption_entries if item.text.strip()]
 
     # 同じ話者の連続するWhisper区間をまとめる。
@@ -186,7 +192,7 @@ def format_transcript(segments, embeddings, usable_indices, raw_labels, language
     for entry in merged:
         text = re.sub(r"\s+([,.;:!?。、「」？！])", r"\1", entry.text).strip()
         if text:
-            lines.append(f"[{format_timestamp(entry.start)}] {entry.speaker}: {text}")
+            lines.append(f"[{format_timestamp(entry.start, timestamp_ms)}] {entry.speaker}: {text}")
     return lines
 
 
@@ -236,7 +242,7 @@ def create_transcript(media_path: Path, model_size: str, language: str,
                       device_choice: str = "auto",
                       diarization_unit: str = "utterance", segment_length: float = 20.,
                       caption_max_chars=None, caption_max_seconds=5.0,
-                      single_track: bool = False) -> list[str]:
+                      single_track: bool = False, timestamp_ms=False) -> list[str]:
     import librosa
     import torch
     import whisper
@@ -342,16 +348,16 @@ def create_transcript(media_path: Path, model_size: str, language: str,
             mapped_indices, mapped_labels = labels_for_transcript_segments(
                 segments, feature_segments, usable_indices, labels)
             return format_transcript(segments, embeddings, mapped_indices, mapped_labels, detected_language,
-                                     caption_max_chars, caption_max_seconds)
+                                     caption_max_chars, caption_max_seconds, timestamp_ms)
         return format_transcript(segments, embeddings, usable_indices, labels, detected_language,
-                                 caption_max_chars, caption_max_seconds)
+                                 caption_max_chars, caption_max_seconds, timestamp_ms)
 
 
 def transcribe(media_path: Path, output_path: Path, model_size: str, language: str,
                max_speakers: int, threshold: float, speakers: int | None,
                overwrite: bool = False, device_choice: str = "auto",
                diarization_unit: str = "utterance", segment_length: float = 20.,
-               caption_max_chars=None, caption_max_seconds=5.0, blank_lines: int = 0) -> None:
+               caption_max_chars=None, caption_max_seconds=5.0, blank_lines: int = 0, timestamp_ms=False) -> None:
     separator = transcript_separator(blank_lines)
     if not media_path.is_file():
         raise FileNotFoundError(f"入力ファイルが見つかりません: {media_path}")
@@ -365,7 +371,7 @@ def transcribe(media_path: Path, output_path: Path, model_size: str, language: s
         raise ValueError("--threshold は0より大きい値にしてください。")
 
     lines = create_transcript(media_path, model_size, language, max_speakers, threshold, speakers, device_choice, diarization_unit, segment_length,
-                              caption_max_chars, caption_max_seconds)
+                              caption_max_chars, caption_max_seconds, timestamp_ms=timestamp_ms)
     if not lines:
         raise RuntimeError("出力できる文字起こし行がありませんでした。")
 
@@ -570,6 +576,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="TXTの発話間に入れる空行数（0〜10、既定0）")
     parser.add_argument("--caption-max-chars", type=int, default=None)
     parser.add_argument("--caption-max-seconds", type=float, default=5.0)
+    parser.add_argument("--timestamp-ms", action="store_true", help="ミリ秒のタイムスタンプを出力")
     parser.add_argument("--overwrite", action="store_true", help="既存の出力TXTを上書きする")
     parser.add_argument("--watch", action="store_true", help="inputフォルダーを監視して自動処理する")
     parser.add_argument("--input-dir", type=Path, default=SCRIPT_DIR / "input", help="監視フォルダー")
@@ -599,7 +606,7 @@ def main() -> int:
                    args.overwrite, device_choice=args.device,
                    diarization_unit=args.diarization_unit, segment_length=args.segment_length,
                    caption_max_chars=args.caption_max_chars, caption_max_seconds=args.caption_max_seconds,
-                   blank_lines=getattr(args, "blank_lines", 0))
+                   blank_lines=getattr(args, "blank_lines", 0), timestamp_ms=args.timestamp_ms)
         return 0
     except Exception as exc:
         print(f"エラー: {exc}", file=sys.stderr)

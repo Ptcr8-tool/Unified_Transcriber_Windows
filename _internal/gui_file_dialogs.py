@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from ui_icons import IconButton
 from studio_ui import UI_FONT, bind_variable_trace, scrollable_body
-from ui_controls import ToggleSwitch, destination_buttons
+from ui_controls import AutoScrollbar, ToggleSwitch, destination_buttons
 from core import default_directory, SUPPORTED_EXTENSIONS
 from media_tools import AUDIO_FORMATS, BITRATES
 from merge_metadata import oldest_first, show_datetime
@@ -184,7 +184,7 @@ class ConcatDialog:
             self.listbox.heading(col,text=title)
             self.listbox.column(col,width=width,stretch=(col=='filename'))
         self.listbox.grid(row=0,column=0,sticky='nsew')
-        horizontal = ttk.Scrollbar(fileframe, orient='horizontal', command=self.listbox.xview)
+        horizontal = AutoScrollbar(fileframe, orient='horizontal', command=self.listbox.xview)
         horizontal.grid(row=1, column=0, sticky='ew')
         self.listbox.configure(xscrollcommand=horizontal.set)
         buttons=ttk.Frame(fileframe)

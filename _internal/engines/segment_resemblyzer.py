@@ -46,7 +46,13 @@ class TranscriptItem:
     text: str
 
 
-def format_timestamp(seconds: float) -> str:
+def format_timestamp(seconds: float, milliseconds=False) -> str:
+    if milliseconds:
+        try:
+            from .parallel_track_support import timestamp_ms
+        except ImportError:
+            from parallel_track_support import timestamp_ms
+        return timestamp_ms(max(0,round(seconds*1000)))
     total = max(0, int(seconds))
     hours, remainder = divmod(total, 3600)
     minutes, secs = divmod(remainder, 60)
@@ -617,9 +623,9 @@ def merge_items(
     return [item for item in merged if item.text]
 
 
-def render_transcript(items: list[TranscriptItem], blank_lines: int = 0) -> str:
+def render_transcript(items: list[TranscriptItem], blank_lines: int = 0, timestamp_ms=False) -> str:
     return transcript_separator(blank_lines).join(
-        f"[{format_timestamp(item.start)}] {item.speaker}: {item.text}"
+        f"[{format_timestamp(item.start, timestamp_ms)}] {item.speaker}: {item.text}"
         for item in items
     )
 
@@ -682,6 +688,7 @@ def parse_args() -> argparse.Namespace:
                         help="TXTの発話間に入れる空行数（0〜10、既定0）")
     parser.add_argument("--caption-max-chars", type=int, default=None)
     parser.add_argument("--caption-max-seconds", type=float, default=5.0)
+    parser.add_argument("--timestamp-ms", action="store_true", help="ミリ秒のタイムスタンプを出力")
     parser.add_argument(
         "--output", type=Path, default=None,
         help="出力TXTパス (既定: 入力と同じ場所・同じ名前.txt)",
@@ -730,7 +737,7 @@ def main() -> int:
             draft = merge_items(items[last_saved:], [], args.merge_gap,
                                 caption_max_chars=args.caption_max_chars,
                                 caption_max_seconds=args.caption_max_seconds)
-            text = render_transcript(draft, getattr(args, 'blank_lines', 0))
+            text = render_transcript(draft, getattr(args, 'blank_lines', 0), getattr(args,'timestamp_ms',False))
             if recovery.append(text):
                 last_saved = len(items)
         except Exception as exc:
@@ -776,7 +783,7 @@ def main() -> int:
                 )
                 final_items = merge_items(items, turns, args.merge_gap,
                             caption_max_chars=args.caption_max_chars, caption_max_seconds=args.caption_max_seconds)
-                transcript = render_transcript(final_items, getattr(args, "blank_lines", 0))
+                transcript = render_transcript(final_items, getattr(args, "blank_lines", 0), getattr(args,"timestamp_ms",False))
 
                 write_transcript_atomic(output, transcript + ('\n' if transcript else ''))
             except Exception as exc:

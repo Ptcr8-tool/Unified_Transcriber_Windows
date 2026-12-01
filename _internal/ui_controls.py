@@ -111,6 +111,41 @@ class IconThemeToggle(ttk.Frame):
             self._tip = None
 
 
+class AutoScrollbar(ttk.Scrollbar):
+    """Show a scrollbar only while the attached widget can actually scroll.
+
+    Preserve the original geometry manager and placement. In particular,
+    packed canvas forms keep their action footer and sibling order intact.
+    """
+    def __init__(self, master=None, **kwargs):
+        super().__init__(master, **kwargs)
+        self._hidden_layout = None
+
+    def set(self, first, last):
+        super().set(first, last)
+        fits = float(first) <= 0.0000001 and float(last) >= 0.9999999
+        manager = self.winfo_manager()
+        if fits and manager == 'grid':
+            self._hidden_layout = ('grid', None, None)
+            self.grid_remove()
+        elif fits and manager == 'pack':
+            info = self.pack_info()
+            siblings = self.master.pack_slaves()
+            position = siblings.index(self)
+            following = siblings[position+1] if position+1 < len(siblings) else None
+            self._hidden_layout = ('pack', info, following)
+            self.pack_forget()
+        elif not fits and not manager and self._hidden_layout is not None:
+            layout, info, following = self._hidden_layout
+            self._hidden_layout = None
+            if layout == 'grid':
+                self.grid()
+            elif layout == 'pack':
+                if following is not None and following.winfo_exists() and following.winfo_manager() == 'pack':
+                    info = dict(info, before=following)
+                self.pack(**info)
+
+
 class NavigationMenuButton(IconMenubutton):
     """A nonmodal, anchored menu with a persistent category rail and action list.
 

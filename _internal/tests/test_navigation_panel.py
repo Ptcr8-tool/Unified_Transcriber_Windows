@@ -100,16 +100,53 @@ class NavigationPanelTests(StudioGUIFixture):
         self.assertIs(self.root.focus_get(), focused)
         self.assertIn(focused.cget('text'), menu.location.cget('text'))
 
+    def assert_all_actions_visible(self, button):
+        self.assertAlmostEqual(button._clip.yview()[0], 0)
+        self.assertAlmostEqual(button._clip.yview()[1], 1)
+        self.assertFalse(button._bar.winfo_ismapped())
+        top = button._clip.winfo_rooty()
+        bottom = top + button._clip.winfo_height()
+        for widget in (*button.action_buttons.values(), *button.action_descriptions.values()):
+            self.assertGreaterEqual(widget.winfo_rooty(), top)
+            self.assertLessEqual(widget.winfo_rooty()+widget.winfo_height(), bottom)
+
+    def test_large_window_exposes_every_action_without_scroll_for_all_categories(self):
+        self.root.geometry('1180x900+0+0')
+        self.root.update()
+        for label in ('録音・録画', 'ツール', '設定・診断', '選択項目', '追加メニュー'):
+            with self.subTest(menu=label):
+                button = self.open_menu(label)
+                for category in list(button.group_buttons) or [None]:
+                    with self.subTest(category=category):
+                        if category is not None:
+                            button.group_buttons[category].invoke()
+                            self.root.update()
+                        self.assert_all_actions_visible(button)
+                        px, py, pw, ph = self.bounds(button.panel)
+                        rx, ry, rw, rh = self.bounds(self.root)
+                        self.assertGreaterEqual(px, rx)
+                        self.assertGreaterEqual(py, ry)
+                        self.assertLessEqual(px+pw, rx+rw)
+                        self.assertLessEqual(py+ph, ry+rh)
+                button.close()
+
     def test_compact_menu_keeps_parent_visible_while_long_operation_list_scrolls(self):
         self.root.geometry('900x640+0+0')
         self.root.update()
         button = self.open_menu('設定・診断')
+        # At some DPI settings even all seven real items fit in 640px. Add
+        # long synthetic items to guarantee a genuine overflow on every host.
+        menu = button._group_menus['操作・設定']
+        for index in range(12):
+            menu.add_command(label=f'追加操作 {index}', command=lambda: None)
+            menu._navigation_help[menu.index('end')] = 'スクロール検証用の説明文'
         button.group_buttons['操作・設定'].invoke()
         self.root.update()
         category = button.group_buttons['操作・設定']
         before = self.bounds(category)
         self.assertGreaterEqual(len(button.action_buttons), 6)
         self.assertLess(button._clip.yview()[1], 1)
+        self.assertTrue(button._bar.winfo_ismapped())
         button._clip.yview_moveto(1)
         self.root.update()
         self.assertEqual(self.bounds(category), before)
@@ -124,6 +161,24 @@ class NavigationPanelTests(StudioGUIFixture):
         self.assertGreaterEqual(py, ry)
         self.assertLessEqual(px+pw, rx+rw)
         self.assertLessEqual(py+ph, ry+rh)
+
+    def test_switching_to_short_category_hides_scrollbar_and_resets_scroll(self):
+        self.root.geometry('900x640+0+0')
+        self.root.update()
+        button = self.open_menu('設定・診断')
+        menu = button._group_menus['操作・設定']
+        for index in range(15):
+            menu.add_command(label=f'追加操作 {index}', command=lambda: None)
+            menu._navigation_help[menu.index('end')] = 'スクロール検証用の説明文'
+        button.show_group('操作・設定')
+        self.root.update()
+        self.assertTrue(button._bar.winfo_ismapped())
+        button._clip.yview_moveto(1)
+        self.root.update()
+        self.assertGreater(button._clip.yview()[0], 0)
+        button.show_group('ログ')
+        self.root.update()
+        self.assert_all_actions_visible(button)
 
     def test_opening_and_switching_categories_never_move_the_working_area(self):
         self.add_samples(2)

@@ -153,7 +153,7 @@ class NavigationMenuButton(IconMenubutton):
         self._focus_entered = False
         panel.bind('<FocusIn>', self._focus_in)
         panel.bind('<FocusOut>', self._focus_out)
-        shell = ttk.Frame(panel, style='Card.TFrame', padding=1)
+        shell = self._shell = ttk.Frame(panel, style='Card.TFrame', padding=1)
         shell.pack(fill='both', expand=True)
         shell.columnconfigure(0, weight=1)
         shell.rowconfigure(2, weight=1)
@@ -166,7 +166,7 @@ class NavigationMenuButton(IconMenubutton):
         self.close_button.pack(side='right')
         ttk.Label(heading, text='Esc', style='Small.TLabel').pack(side='right', padx=8)
         ttk.Separator(shell).grid(row=1, column=0, sticky='ew')
-        content = ttk.Frame(shell)
+        content = self._content = ttk.Frame(shell)
         content.grid(row=2, column=0, sticky='nsew')
         content.columnconfigure(2, weight=1)
         content.rowconfigure(0, weight=1)
@@ -174,8 +174,9 @@ class NavigationMenuButton(IconMenubutton):
         self.group_buttons, self.action_buttons = {}, {}
         end = menu.index('end')
         groups = [i for i in range(end+1 if end is not None else 0) if menu.type(i) == 'cascade']
+        self._rail = self._rail_separator = None
         if groups and not self.flat_groups:
-            rail = ttk.Frame(content, padding=(12, 12), style='Navigation.TFrame')
+            rail = self._rail = ttk.Frame(content, padding=(12, 12), style='Navigation.TFrame')
             rail.grid(row=0, column=0, sticky='ns')
             ttk.Label(rail, text='カテゴリ', style='Navigation.Caption.TLabel').pack(anchor='w', padx=8, pady=(0, 8))
             for item in groups:
@@ -186,8 +187,9 @@ class NavigationMenuButton(IconMenubutton):
                 button.pack(fill='x', pady=2)
                 self._bind_category_keys(button, label)
                 self.group_buttons[label] = button
-            ttk.Separator(content, orient='vertical').grid(row=0, column=1, sticky='ns')
-        right = ttk.Frame(content, padding=(16, 12))
+            self._rail_separator = ttk.Separator(content, orient='vertical')
+            self._rail_separator.grid(row=0, column=1, sticky='ns')
+        right = self._right = ttk.Frame(content, padding=(16, 12))
         right.grid(row=0, column=2, sticky='nsew')
         right.columnconfigure(0, weight=1)
         right.rowconfigure(1, weight=1)
@@ -203,6 +205,9 @@ class NavigationMenuButton(IconMenubutton):
         self._clip.grid(row=1, column=0, sticky='nsew')
         self._bar = ttk.Scrollbar(right, orient='vertical', command=self._clip.yview)
         self._bar.grid(row=1, column=1, sticky='ns', padx=(8, 0))
+        # Keep the same description width when the scrollbar is hidden, so
+        # toggling it cannot cause wrapping/height feedback at the fit boundary.
+        right.columnconfigure(1, minsize=self._bar.winfo_reqwidth()+8)
         self._clip.configure(yscrollcommand=self._scroll_changed)
         self._body = self._action_area = ttk.Frame(self._clip)
         self._window_item = self._clip.create_window((0, 0), window=self._body, anchor='nw')
@@ -242,6 +247,9 @@ class NavigationMenuButton(IconMenubutton):
         panel.deiconify()
         panel.lift()
         panel.update_idletasks()
+        # Refit after mapping, when Tk has allocated the real canvas width.
+        self._position_panel()
+        panel.update_idletasks()
         self._owner_geometry = root.winfo_geometry()
         # Root bindings run only for events in the working window. No grab is
         # needed: another menu, the queue and other apps remain accessible.
@@ -254,6 +262,13 @@ class NavigationMenuButton(IconMenubutton):
         return 'break'
 
     def _position_panel(self):
+        """Fit real menu content before deciding whether scrolling is necessary.
+
+        A categorized menu has no fixed 400px height. The active group's rows,
+        their wrapped descriptions, and the category rail determine its natural
+        height. The working window supplies the upper bound, including on a
+        secondary monitor. Only this popup changes geometry.
+        """
         root = self.winfo_toplevel()
         scale = max(1, float(self.tk.call('tk', 'scaling')) / 1.333333)
         gap = round(8 * scale)
@@ -263,16 +278,40 @@ class NavigationMenuButton(IconMenubutton):
         right = root.winfo_rootx()+root.winfo_width()-gap
         bottom = root.winfo_rooty()+root.winfo_height()-gap
         width = min(round((600 if self.flat_groups else 760)*scale), max(1, right-left))
-        height = round(400*scale)
-        if self.flat_groups:
-            self._clip.itemconfigure(self._window_item, width=width - round(64*scale))
-            self.panel.update_idletasks()
-            height = self.panel.winfo_reqheight() - self._clip.winfo_reqheight() + self._body.winfo_reqheight()
-        height = min(height, max(1, bottom-top))
+        available_height = max(1, bottom-top)
+        self.panel.update_idletasks()
+        mapped = self.panel.winfo_ismapped()
+        # Before mapping, measure the fixed chrome. After mapping (and on a
+        # category switch), use the actual allocated width at the current DPI.
+        if mapped and self.panel.winfo_width() == width and self._clip.winfo_width() > 1:
+            clip_width = self._clip.winfo_width()
+        else:
+            rail_width = (self._rail.winfo_reqwidth()+self._rail_separator.winfo_reqwidth()
+                          if self._rail is not None else 0)
+            # Card border + shell padding, right frame padding, reserved bar.
+            clip_width = max(1, width-4-32-rail_width-self._bar.winfo_reqwidth()-8)
+        self._clip.configure(width=clip_width)
+        self._set_clip_width(clip_width)
+        self.panel.update_idletasks()
+        # Request the actual height of the rows. Tk then adds the heading,
+        # intro, padding and (if taller) the left rail. Using requested geometry
+        # avoids a guessed per-row height and handles wrapped English labels.
+        self._clip.configure(height=min(available_height, max(1, self._body.winfo_reqheight())))
+        self.panel.update_idletasks()
+        height = min(self.panel.winfo_reqheight(), available_height)
         x = max(left, min(self.winfo_rootx(), right-width))
         below = self.winfo_rooty()+self.winfo_height()+gap
         above = self.winfo_rooty()-gap-height
-        y = below if below+height <= bottom else above
+        if mapped:
+            # Keep the category rail/heading where it is when switching groups,
+            # unless growing the panel requires moving it back inside the root.
+            y = self.panel.winfo_rooty()
+        elif below+height <= bottom:
+            y = below
+        elif above >= top:
+            y = above
+        else:
+            y = below
         y = max(top, min(y, bottom-height))
         self.panel.geometry(f'{width}x{height}+{x}+{y}')
 
@@ -342,6 +381,9 @@ class NavigationMenuButton(IconMenubutton):
         self._populate_actions(menu)
         from ui_locale import translate_widgets
         translate_widgets(self.panel)
+        if self.panel.winfo_ismapped():
+            self._position_panel()
+            self.panel.update_idletasks()
         self._clip.yview_moveto(0)
 
     def _bind_category_keys(self, button, label):
@@ -392,18 +434,25 @@ class NavigationMenuButton(IconMenubutton):
             buttons[(buttons.index(widget)+step) % len(buttons)].focus_set()
         return 'break'
 
-    def _canvas_resized(self, event):
-        self._clip.itemconfigure(self._window_item, width=event.width)
+    def _set_clip_width(self, width):
+        self._clip.itemconfigure(self._window_item, width=width)
         for description in self.action_descriptions.values():
-            description.configure(wraplength=max(100, event.width-24))
-        self.group_description.configure(wraplength=max(100, event.width))
+            description.configure(wraplength=max(100, width-24))
+        self.group_description.configure(wraplength=max(100, width))
+
+    def _canvas_resized(self, event):
+        self._set_clip_width(event.width)
 
     def _scroll_changed(self, first, last):
         self._bar.set(first, last)
         if float(first) <= 0 and float(last) >= 1:
             self._bar.state(['disabled'])
+            if self._bar.winfo_manager():
+                self._bar.grid_remove()
         else:
             self._bar.state(['!disabled'])
+            if not self._bar.winfo_manager():
+                self._bar.grid()
 
     def _reveal(self, event):
         row = event.widget.master

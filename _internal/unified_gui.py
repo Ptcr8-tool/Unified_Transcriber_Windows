@@ -147,6 +147,7 @@ INPUT_LOCATION = '（入力ファイルと同じ場所）'
 DEFAULT_LOCATION = '（デフォルト：共通出力フォルダー）'
 
 MEDIA_TYPES = [('音声・動画', ' '.join('*' + x for x in sorted(SUPPORTED_EXTENSIONS))),
+               ('FLAC音声', '*.flac'),
                ('すべてのファイル', '*.*')]
 MERGE_SCAN_ENTRY_LIMIT = 50000
 MERGE_SCAN_DEPTH_LIMIT = 64

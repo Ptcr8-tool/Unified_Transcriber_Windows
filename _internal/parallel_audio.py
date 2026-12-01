@@ -380,6 +380,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             try:
                 report(f'文字起こし {index+1}/{len(plan.tracks)}: {track.speaker} / {track.path.name}')
                 warning = transcribe(track,raw,index,len(plan.tracks))
+                warning = warning if isinstance(warning,str) else ''
                 # A completed child result remains recoverable even if Stop was
                 # pressed just as it finished. The merged filename stays partial.
                 track_rows=chronological(read_track(raw,track,index))
@@ -410,7 +411,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
         manifest['transcript_status']='complete' if complete else 'cancelled' if cancelled else 'partial' if successful else 'failed'
         if successful or rows:
             stem='merged' if complete else 'merged_partial'
-            message='' if complete else f'未完了: {successful}/{len(plan.tracks)} トラックの結果（失敗・中断分を含みません）'
+            message='' if complete else f'未完了: {successful}/{len(plan.tracks)} トラック完全完了（話者分離の注意を含む結果あり。失敗・中断分は除外）'
             when=datetime.now().isoformat(timespec='seconds')
             for fmt in ('txt','csv'):
                 if plan.transcript_mode not in (fmt,'both'):

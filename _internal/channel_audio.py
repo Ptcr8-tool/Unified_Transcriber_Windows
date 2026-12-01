@@ -77,14 +77,14 @@ def extract_channel(source,destination,stream,channel,*,ffmpeg,cancel=None,regis
     try:
         command=[str(ffmpeg),'-hide_banner','-loglevel','error','-nostdin','-n',
             '-copyts','-start_at_zero','-i',str(source),'-map',f'0:{stream}',
-            '-vn','-sn','-dn','-af',f'pan=mono|c0=c{channel},aresample=16000:async=1:first_pts=0',
-            '-c:a','pcm_s16le','-ac','1','-ar','16000',str(destination)]
+            '-vn','-sn','-dn','-af',f'pan=mono|c0=c{channel},aresample=48000:async=1:first_pts=0',
+            '-c:a','pcm_s16le','-ac','1','-ar','48000',str(destination)]
         result=run_ffmpeg(command,cancel=cancel,registry=registry)
         check_cancel(cancel)
         if result.returncode or not destination.is_file():
             raise ValueError('チャンネル音声の抽出に失敗しました: '+str(result.stderr or '')[-1000:])
         with wave.open(str(destination),'rb') as wav:
-            if wav.getnchannels()!=1 or wav.getframerate()!=16000 or not wav.getnframes():
+            if wav.getnchannels()!=1 or wav.getframerate()!=48000 or not wav.getnframes():
                 raise ValueError('抽出したモノラル音声を確認できません。')
         return destination
     except BaseException:

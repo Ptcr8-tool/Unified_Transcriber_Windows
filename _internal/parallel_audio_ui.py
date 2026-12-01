@@ -1,13 +1,16 @@
 """Folder import for synchronized participant tracks, independent of concatenation."""
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
+import subprocess
 import tkinter as tk
 from tkinter import ttk, filedialog
 
-from core import BY_ID, default_directory
-from media_tools import AUDIO_FORMATS, BITRATES
-from parallel_audio import ParallelPlan, Track, scan_tracks, speaker_from_filename, parse_offset
+from core import BY_ID, default_directory, SUPPORTED_EXTENSIONS
+from media_tools import AUDIO_FORMATS, BITRATES, media_binary
+from channel_audio import probe_audio_channels
+from parallel_audio import ParallelPlan, Track, AUDIO_EXTENSIONS, scan_tracks, speaker_from_filename, parse_offset
 from parallel_job import selected_model, start_parallel
 from studio_ui import scrollable_body, theme_widgets
 from studio_workflow import open_folder
@@ -33,7 +36,14 @@ class ParallelAudioDialog:
         self.sample_rate=tk.StringVar(self.win,'48000')
         self.count=tk.StringVar(self.win,self.tr('フォルダーを選択してください。','Choose an audio folder.'))
         self.folder=None
+        self.source_file=None
         self.entries=[]
+        self.channel_tracks=()
+        self.channel_labels={}
+        self.channel_modes=[]
+        self.mode_options={self.tr('名前固定','Fixed speaker'):'fixed',
+                           self.tr('話者分離','Diarize'):'diarize',
+                           self.tr('除外','Exclude'):'exclude'}
         body,footer=scrollable_body(self.win,padding=(18,14))
         ttk.Label(body,text=self.tr('話者別に同期された音声ファイルを1つのタイムラインへ',
                   'Combine synchronized participant tracks on a common timeline'),
@@ -42,8 +52,14 @@ class ParallelAudioDialog:
             'Craigのparallel出力など、開始時点が同期した音声が対象です。連結ではなく同時再生でMixを作り、個別に認識した発話を時刻順で統合します。音声のない時間や途中参加・退出を詰めません。',
             'For time-aligned recordings such as Craig parallel exports. Mix tracks simultaneously and merge independently recognized utterances by timestamp. Silence and late joins are not removed.'),
             wraplength=850).pack(anchor='w',pady=(3,10))
-        self.path_row(body,self.tr('音声フォルダー（直下のみ）','Audio folder (direct children only)'),
-                      self.source,self.browse_source,readonly=True)
+        ttk.Label(body,text=self.tr('入力元','Input')).pack(anchor='w',pady=(6,3))
+        row=ttk.Frame(body);row.pack(fill='x')
+        ttk.Entry(row,textvariable=self.source,state='readonly').pack(side='left',fill='x',expand=True)
+        IconButton(row,text=self.tr('フォルダー…','Folder…'),command=self.browse_source).pack(side='left',padx=(7,0))
+        IconButton(row,text=self.tr('個別の音声・動画ファイル…','Audio/video file…'),command=self.browse_media).pack(side='left',padx=(7,0))
+        ttk.Label(body,text=self.tr('個別ファイルは全音声ストリームとチャンネルを検出。L/R・4chモノラルなどを個別に固定話者／話者分離／除外へ設定できます。',
+                                    'Individual files: detect all audio streams and channels. Choose fixed speaker, diarization, or exclusion per channel.'),
+                  wraplength=850).pack(anchor='w',pady=(4,5))
         names=ttk.Frame(body);names.pack(fill='x',pady=(8,3))
         ttk.Checkbutton(names,text=self.tr('先頭の連番を話者名から除く','Strip leading track numbers'),
                         variable=self.strip_prefix).pack(side='left')
@@ -60,6 +76,12 @@ class ParallelAudioDialog:
         for col,label in enumerate((self.tr('音声ファイル','Audio file'),self.tr('話者名','Speaker'),
                                    self.tr('オフセット（秒）','Offset (s)'))):
             ttk.Label(self.track_table,text=label,style='Small.TLabel').grid(row=0,column=col,sticky='w',padx=4,pady=4)
+        self.mode_header=ttk.Label(self.track_table,text=self.tr('認識方法','Recognition'),style='Small.TLabel')
+        self.channel_hint=ttk.Label(body,text=self.tr(
+            'L/RプリセットはLをPC音・話者分離、Rをマイク・固定話者とします。普通のステレオを誤認しないよう内容を確認してください。PC音がマイクへ回り込むと同じ発話が重複する場合があります。エコー除去は行いません。',
+            'L/R preset: left PC playback (diarize), right mic (fixed speaker). Confirm the actual channel assignment. PC audio leaking into the mic may be duplicated; echo cancellation is not applied.'),
+            wraplength=850)
+        self.channel_hint.pack_forget()
         self.render_tracks(())
         self.path_row(body,self.tr('出力先（新しい結果フォルダーを作成）','Output root (a new result folder is created)'),
                       self.output,self.browse_output)
@@ -67,7 +89,7 @@ class ParallelAudioDialog:
         settings.pack(fill='x',pady=(12,6))
         ttk.Checkbutton(settings,text=self.tr('話者別に文字起こしし、時系列Merge','Transcribe each speaker and merge chronologically'),
                         variable=self.make_text,command=self.sync_options).grid(row=0,column=0,columnspan=4,sticky='w',pady=3)
-        ttk.Label(settings,text=self.tr('選択中の認識モデル（話者分離なし）','Selected ASR model (without diarization)')).grid(row=1,column=0,sticky='w',pady=3)
+        ttk.Label(settings,text=self.tr('選択中の認識モデル','Selected ASR model')).grid(row=1,column=0,sticky='w',pady=3)
         ttk.Label(settings,text=selected_model(app.config),wraplength=370).grid(row=1,column=1,columnspan=3,sticky='w',padx=7)
         ttk.Label(settings,text=self.tr('文字起こし形式','Transcript format')).grid(row=2,column=0,sticky='w',pady=4)
         self.text_combo=ttk.Combobox(settings,textvariable=self.text_format,
@@ -86,8 +108,8 @@ class ParallelAudioDialog:
             combo.grid(row=row,column=1,sticky='w',padx=7)
             self.mix_controls.append(combo)
         ttk.Label(body,text=self.tr(
-            '結果: merged_<元フォルダー名>.txt / .csv、mix_<元フォルダー名>、tracks_<元フォルダー名> フォルダー・JSON。未完了時は merged_partial_<元フォルダー名> を出力します。通常の発話は細切れを抑える目安（80文字・10秒）でまとめ、字幕向け分割を有効にしている場合はその設定を優先します。元音声・途中結果を保持します。既存のMixは取り込み前に除いてください。',
-            'Outputs: merged_<source folder>.txt / .csv, mix_<source folder>, and tracks_<source folder> directory / JSON. Incomplete results use merged_partial_<source folder>. Default utterance grouping targets 80 characters / 10 seconds; explicit caption settings take priority. Originals and recovery files are retained. Remove any existing mix before importing.'),
+            '結果: merged_<入力名>.txt / .csv、mix_<入力名>、tracks_<入力名> フォルダー・JSON。未完了時は merged_partial_<元フォルダー名> を出力します。通常の発話は細切れを抑える目安（80文字・10秒）でまとめ、字幕向け分割を有効にしている場合はその設定を優先します。元音声・途中結果を保持します。既存のMixは取り込み前に除いてください。',
+            'Outputs: merged_<input name>.txt / .csv, mix_<input name>, and tracks_<input name> directory / JSON. Incomplete results use merged_partial_<source folder>. Default utterance grouping targets 80 characters / 10 seconds; explicit caption settings take priority. Originals and recovery files are retained. Remove any existing mix before importing.'),
             wraplength=850).pack(anchor='w',pady=(5,4))
         IconButton(footer,text=self.tr('キャンセル','Cancel'),command=self.win.destroy).pack(side='right',padx=(8,0))
         self.go=IconButton(footer,text=self.tr('処理を開始','Start processing'),style='Primary.TButton',command=self.start)
@@ -108,7 +130,7 @@ class ParallelAudioDialog:
         IconButton(row,text=self.tr('参照…','Browse…'),command=command).pack(side='left',padx=(7,0))
 
     def browse_source(self):
-        chosen=filedialog.askdirectory(parent=self.win,initialdir=self.source.get() or str(Path.home()))
+        chosen=filedialog.askdirectory(parent=self.win,initialdir=str(self.folder or Path.home()))
         if chosen:
             self.load_folder(Path(chosen))
 
@@ -121,10 +143,59 @@ class ParallelAudioDialog:
             show_error(self.win,str(exc))
             return False
         self.folder=folder
+        self.source_file=None
+        self.channel_labels={}
+        self.channel_hint.pack_forget()
         self.source.set(str(folder))
         if self.app.config.output_same_as_input:
             self.output.set(str(folder))
         self.render_tracks(tracks)
+        return True
+
+    def browse_media(self):
+        chosen=filedialog.askopenfilename(parent=self.win,initialdir=str(self.folder or Path.home()),
+            filetypes=[(self.tr('音声・動画','Audio/video'),' '.join('*'+x for x in sorted(SUPPORTED_EXTENSIONS | AUDIO_EXTENSIONS))),
+                       ('FLAC','*.flac'),(self.tr('すべて','All files'),'*.*')])
+        if chosen:
+            self.load_media(Path(chosen))
+
+    def load_media(self,source,channels=None):
+        from unified_gui import show_error
+        try:
+            source=Path(source).resolve()
+            if not source.is_file() or source.suffix.lower() not in SUPPORTED_EXTENSIONS | AUDIO_EXTENSIONS:
+                raise ValueError('対応する音声・動画ファイルを選択してください。')
+            if channels is None:
+                ffprobe=media_binary('ffprobe')
+                if not ffprobe:
+                    raise ValueError('音声チャンネルの検出にはFFprobeが必要です。録音・録画のセットアップを実行してください。')
+                self.count.set(self.tr('チャンネルを検出中…','Detecting channels…'))
+                self.win.update_idletasks()
+                channels=probe_audio_channels(source,ffprobe)
+            if not channels:
+                raise ValueError('音声チャンネルが見つかりません。')
+        except (OSError,ValueError,subprocess.SubprocessError) as exc:
+            self.count.set(self.tr('検出失敗','Detection failed'))
+            show_error(self.win,str(exc))
+            return False
+        self.folder=source.parent
+        self.source_file=source
+        self.source.set(str(source))
+        if self.app.config.output_same_as_input:
+            self.output.set(str(source.parent))
+        self.channel_labels={(c.stream,c.channel):c.label for c in channels}
+        stereo=(len(channels)==2 and channels[0].stream==channels[1].stream
+                and [c.channel for c in channels]==[0,1])
+        tracks=[]
+        for index,c in enumerate(channels):
+            name=(self.tr('PC','PC') if index==0 else self.app.config.self_speaker_name) if stereo else f'CH{index+1}'
+            tracks.append(Track(source,name,0,c.stream,c.channel,not stereo or index==0))
+        # Individual-file imports are explicit; do not assume every stereo
+        # file really contains a PC/mic split. All choices remain editable.
+        self.channel_hint.pack(after=self.track_table,anchor='w',pady=(6,4))
+        self.render_tracks(tuple(tracks))
+        self.make_mix.set(False)
+        self.sync_options()
         return True
 
     def render_tracks(self,tracks):
@@ -132,13 +203,27 @@ class ParallelAudioDialog:
             if int(widget.grid_info()['row'])>0:
                 widget.destroy()
         self.entries=[]
+        self.channel_modes=[]
+        self.channel_tracks=tuple(tracks)
+        if self.source_file is not None:
+            self.mode_header.grid(row=0,column=3,sticky='w',padx=4,pady=4)
+        else:
+            self.mode_header.grid_remove()
         for index,t in enumerate(tracks,1):
             speaker=tk.StringVar(self.win,t.speaker)
             offset=tk.StringVar(self.win,f'{t.offset_ms/1000:g}')
-            ttk.Label(self.track_table,text=t.path.name,wraplength=330).grid(row=index,column=0,sticky='w',padx=4,pady=3)
+            label=self.channel_labels.get((t.stream,t.channel),t.path.name) if self.source_file else t.path.name
+            ttk.Label(self.track_table,text=label,wraplength=330).grid(row=index,column=0,sticky='w',padx=4,pady=3)
             ttk.Entry(self.track_table,textvariable=speaker,width=35).grid(row=index,column=1,sticky='ew',padx=4,pady=3)
             ttk.Entry(self.track_table,textvariable=offset,width=12).grid(row=index,column=2,sticky='w',padx=4,pady=3)
             self.entries.append((t.path,speaker,offset))
+            if self.source_file is not None:
+                mode=tk.StringVar(self.win,next(k for k,v in self.mode_options.items() if v==('diarize' if t.diarize else 'fixed')))
+                choice=ttk.Combobox(self.track_table,textvariable=mode,
+                    values=tuple(self.mode_options),state='readonly',width=14)
+                choice.grid(row=index,column=3,sticky='w',padx=4,pady=3)
+                choice.bind('<<ComboboxSelected>>',lambda _e:self.sync_options())
+                self.channel_modes.append(mode)
         if tracks:
             self.count.set(f'{len(tracks)} '+self.tr('トラック','tracks'))
         if hasattr(self,'go'):
@@ -148,6 +233,10 @@ class ParallelAudioDialog:
         # Explicit reset rather than destroying manually edited labels whenever
         # a checkbox is changed. Offsets are kept.
         if not self.entries:
+            return
+        if self.source_file is not None:
+            for (_,label,_),track in zip(self.entries,self.channel_tracks):
+                label.set(track.speaker)
             return
         seen=set()
         for path,var,_ in self.entries:
@@ -167,18 +256,25 @@ class ParallelAudioDialog:
         self.text_combo.configure(state='readonly' if self.make_text.get() else 'disabled')
         for combo in self.mix_controls:
             combo.configure(state='readonly' if self.make_mix.get() else 'disabled')
-        self.go.configure(state='normal' if self.entries and (self.make_text.get() or self.make_mix.get()) else 'disabled')
+        selected=bool(self.entries) if self.source_file is None else any(self.mode_options.get(v.get())!='exclude' for v in self.channel_modes)
+        self.go.configure(state='normal' if selected and (self.make_text.get() or self.make_mix.get()) else 'disabled')
 
     def collect_plan(self):
         if self.folder is None or not self.output.get().strip():
             raise ValueError('音声フォルダーと出力先を指定してください。')
-        plan=ParallelPlan(self.folder,Path(self.output.get().strip()).expanduser(),
-            tuple(Track(path,speaker.get().strip(),parse_offset(offset.get())) for path,speaker,offset in self.entries),
+        if self.source_file is None:
+            tracks=tuple(Track(path,speaker.get().strip(),parse_offset(offset.get())) for path,speaker,offset in self.entries)
+        else:
+            tracks=tuple(replace(track,speaker=speaker.get().strip(),offset_ms=parse_offset(offset.get()),
+                         diarize=self.mode_options[mode.get()]=='diarize')
+                         for (_,speaker,offset),track,mode in zip(self.entries,self.channel_tracks,self.channel_modes)
+                         if self.mode_options[mode.get()]!='exclude')
+        plan=ParallelPlan(self.folder,Path(self.output.get().strip()).expanduser(),tracks,
             transcript=self.make_text.get(),mix=self.make_mix.get(),
             transcript_mode={'TXT':'txt','CSV':'csv','TXT + CSV':'both'}[self.text_format.get()],
             mix_format=self.mix_format.get(),bitrate=self.bitrate.get(),
             channels=int(self.channels.get()),sample_rate=int(self.sample_rate.get()),
-            blank_lines=self.app.config.txt_blank_lines)
+            blank_lines=self.app.config.txt_blank_lines,source_file=self.source_file)
         plan.validate()
         return plan
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 import os
+import json
+import wave
 import subprocess
 import tempfile
 import threading
@@ -26,7 +28,14 @@ def selected_model(cfg):
 def build_asr_command(track,output,cfg,python,device):
     cfg.validate()
     if track.diarize:
-        return build_command(track.path, output, replace(cfg,txt_blank_lines=0), python, device)+['--timestamp-ms']
+        # Bound diarized runs as well as fixed-speaker runs. The engine's
+        # existing timed caption partitioner preserves text and uses actual
+        # word times where available; unusually long unsplit ASR segments
+        # may require estimated subdivision. Explicit settings take priority.
+        bounded=replace(cfg,txt_blank_lines=0,caption_split=True,
+                        caption_max_chars=cfg.caption_max_chars if cfg.caption_split else DEFAULT_MAX_CHARS,
+                        caption_max_seconds=cfg.caption_max_seconds if cfg.caption_split else DEFAULT_MAX_SECONDS)
+        return build_command(track.path, output, bounded, python, device)+['--timestamp-ms']
     asr=BY_ID[cfg.profile].asr
     cmd=[str(python),'-X','utf8','-u',str(CODE_DIR/'engines'/'parallel_asr.py'),
          str(track.path),'--output',str(output),'--profile',cfg.profile,
@@ -91,6 +100,7 @@ def parallel_worker(app,plan,cfg,python,ffmpeg):
         asr=BY_ID[cfg.profile].asr if plan.transcript else ''
         model=selected_model(cfg) if plan.transcript else ''
         extracted={}
+        cleaned=None
         if plan.source_file is not None:
             ffprobe=media_binary('ffprobe',python)
             if not ffprobe:
@@ -113,9 +123,74 @@ def parallel_worker(app,plan,cfg,python,ffmpeg):
                 extracted[key]=output
             return replace(track,path=extracted[key],stream=None,channel=None)
 
+        def prepare_echo(reference,target,destination):
+            nonlocal cleaned
+            ref=input_track(reference).path
+            mic=input_track(target).path
+            stage=destination.with_name('.'+destination.name+'.part.wav')
+            summary=Path(temporary.name)/'echo-report.json'
+            cmd=[str(python),'-X','utf8','-u',str(CODE_DIR/'engines'/'echo_reduce.py'),
+                 str(ref),str(mic),str(stage),'--report',str(summary)]
+            env=utf8_child_env()
+            env['PYTHONPATH']=str(CODE_DIR)
+            env.pop('HF_TOKEN',None)
+            # Prevent oversubscription of the BLAS used by the bounded DSP.
+            for key in ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS'):
+                env[key]='1'
+            flags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name=='nt' else 0
+            try:
+                app.events.put(('engine-progress',EngineUpdate('マイクの回り込み低減中')))
+                with owned_process(app,cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                        text=True,encoding='utf-8',errors='replace',cwd=str(BASE),creationflags=flags,env=env) as proc:
+                    with app.process_lock:
+                        app.active_process=proc
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        if line.startswith('ECHO_PROGRESS '):
+                            parts=line.split()
+                            if len(parts)==3:
+                                done,total=int(parts[1]),int(parts[2])
+                                if 0<=done<=total and total:
+                                    app.events.put(('engine-progress',EngineUpdate('マイクの回り込み低減中',fraction=done/total)))
+                        else:
+                            log(line.rstrip())
+                        if app.stop_event.is_set() and proc.poll() is None:
+                            app._kill(proc)
+                    rc=proc.wait()
+                check_cancel(app.stop_event)
+                if rc or not stage.is_file() or not summary.is_file() or summary.stat().st_size>65536:
+                    raise RuntimeError('回り込み低減処理に失敗しました。認識環境のNumPyとログを確認してください。')
+                stats=json.loads(summary.read_text(encoding='utf-8'))
+                with wave.open(str(mic),'rb') as original, wave.open(str(stage),'rb') as output:
+                    if (output.getnchannels(),output.getsampwidth(),output.getframerate(),output.getnframes()) != (
+                            1,2,48000,original.getnframes()):
+                        raise RuntimeError('回り込み低減後の音声長または形式が一致しません。')
+                if (not isinstance(stats,dict) or stats.get('version')!=1 or
+                        type(stats.get('applied_blocks')) is not int or type(stats.get('blocks')) is not int or
+                        not 0<=stats['applied_blocks']<=stats['blocks']):
+                    raise RuntimeError('回り込み低減結果の記録を確認できません。')
+                check_cancel(app.stop_event)
+                if destination.exists():
+                    raise FileExistsError('低減済み音声の出力先に既存ファイルがあります。')
+                if os.name=='nt':
+                    os.rename(stage,destination)
+                else:
+                    os.link(stage,destination)
+                cleaned=destination
+                report(f"回り込み低減: {stats['applied_blocks']}/{stats['blocks']}区間、音量差 {stats.get('rms_change_db')} dB（声の分離精度ではありません）")
+                return stats
+            finally:
+                with app.process_lock:
+                    app.active_process=None
+                stage.unlink(missing_ok=True)
+
         def recognize(track,output,index,total):
             check_cancel(app.stop_event)
             prepared=input_track(track)
+            if plan.echo_reduce and (track.stream,track.channel)==plan.echo_target:
+                if cleaned is None:
+                    raise RuntimeError('低減済み音声がありません。')
+                prepared=replace(prepared,path=cleaned)
             if track.stream is not None and pcm_is_silent(prepared.path):
                 output.write_text('',encoding='utf-8')
                 return
@@ -181,7 +256,8 @@ def parallel_worker(app,plan,cfg,python,ffmpeg):
                 bitrate=plan.bitrate,channels=plan.channels,sample_rate=plan.sample_rate,
                 cancel=app.stop_event,registry=app.processes)
         result=execute_parallel(plan,transcribe=recognize if plan.transcript else None,
-            mix=mix if plan.mix else None,cancel=app.stop_event,report=report,
+            mix=mix if plan.mix else None,prepare_echo=prepare_echo if plan.echo_reduce else None,
+            cancel=app.stop_event,report=report,
             model=model,asr=asr,device=device)
         # Preview contains original labels, common offsets and both simultaneous
         # utterances, not raw recognition in per-track processing order.

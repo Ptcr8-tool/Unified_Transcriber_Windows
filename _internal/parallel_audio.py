@@ -68,6 +68,10 @@ class ParallelPlan:
     sample_rate: int = 48000
     blank_lines: int = 0
     source_file: Path | None = None
+    echo_reference: tuple[int,int] | None = None
+    echo_target: tuple[int,int] | None = None
+    echo_reduce: bool = False
+    check_duplicates: bool = False
 
     @property
     def source_name(self):
@@ -122,6 +126,20 @@ class ParallelPlan:
             speakers.add(t.speaker.casefold())
             if type(t.offset_ms) is not int or not 0 <= t.offset_ms <= MAX_OFFSET_MS:
                 raise ValueError('開始オフセットは0〜86400秒の範囲で指定してください。')
+        if type(self.echo_reduce) is not bool or type(self.check_duplicates) is not bool:
+            raise ValueError('回り込み設定が不正です。')
+        if self.echo_reduce or self.check_duplicates:
+            by_key={(t.stream,t.channel):t for t in self.tracks}
+            if (media is None or not self.transcript or
+                    not all(isinstance(k,tuple) and len(k)==2 and
+                            all(type(v) is int for v in k) for k in (self.echo_reference,self.echo_target)) or
+                    self.echo_reference==self.echo_target or self.echo_reference not in by_key or
+                    self.echo_target not in by_key or by_key[self.echo_target].diarize):
+                raise ValueError('回り込み低減は、別々の認識対象チャンネルを参照・固定話者マイクとして指定してください。')
+            if self.echo_reduce and by_key[self.echo_reference].offset_ms!=by_key[self.echo_target].offset_ms:
+                raise ValueError('回り込み低減を使う場合は参照音とマイクの追加オフセットを揃えてください。')
+        elif self.echo_reference is not None or self.echo_target is not None:
+            raise ValueError('回り込みの参照・対象設定を確認してください。')
 
 def validate_speaker(name: str):
     if (not isinstance(name,str) or not name.strip() or name != name.strip()
@@ -311,8 +329,8 @@ class ParallelResult:
     errors: tuple[str,...]
 
 def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
-                     mix: Callable | None = None, cancel=None, report=lambda _:None,
-                     model='', asr='', device='') -> ParallelResult:
+                     mix: Callable | None = None, prepare_echo: Callable | None = None,
+                     cancel=None, report=lambda _:None, model='', asr='', device='') -> ParallelResult:
     """Orchestrate independent outputs. Never report an incomplete merge as full.
 
     transcribe(track, path, index, count) writes a successful raw TXT (possibly
@@ -320,7 +338,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
     remain available after errors or cancellation.
     """
     plan.validate()
-    if (plan.transcript and transcribe is None) or (plan.mix and mix is None):
+    if (plan.transcript and transcribe is None) or (plan.mix and mix is None) or (plan.echo_reduce and prepare_echo is None):
         raise ValueError('処理に必要な実行環境がありません。')
     check_cancel(cancel)
     folder = result_directory(plan)
@@ -354,9 +372,38 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
     def issue(message):
         errors.append(message)
         report(message)
+    echo_status='not_requested'
+    echo_target_index=None
+    reference_index=None
+    if plan.echo_reduce or plan.check_duplicates:
+        keys=[(t.stream,t.channel) for t in plan.tracks]
+        reference_index=keys.index(plan.echo_reference)
+        echo_target_index=keys.index(plan.echo_target)
+        manifest['echo']={'reference':plan.echo_reference,'target':plan.echo_target,
+                          'reduction_status':'pending' if plan.echo_reduce else 'not_requested',
+                          'review_status':'pending' if plan.check_duplicates else 'not_requested'}
     save_manifest()
     report(f'出力フォルダー: {folder}')
-    if plan.mix:
+    if plan.echo_reduce:
+        destination=folder/f'echo_reduced_{suffix}.wav'
+        try:
+            report('参照チャンネルを使ってマイクの回り込みを低減中…')
+            stats=prepare_echo(plan.tracks[reference_index],plan.tracks[echo_target_index],destination)
+            if not destination.is_file() or destination.is_symlink() or not isinstance(stats,dict):
+                raise ValueError('低減済み音声を確認できません。')
+            files.append(destination)
+            echo_status='complete'
+            manifest['echo'].update(audio=destination.name,stats=stats)
+            report(f'回り込み低減済み音声: {destination}')
+        except InterruptedError:
+            cancelled=True
+            echo_status='cancelled'
+        except Exception as exc:
+            echo_status='failed'
+            issue(f'回り込み低減に失敗しました。対象マイクの認識は実行しません: {exc}')
+        manifest['echo']['reduction_status']=echo_status
+        save_manifest()
+    if plan.mix and not cancelled:
         dest = folder/f'mix_{suffix}.{plan.mix_format}'
         try:
             report('同期したMix音声を生成中…')
@@ -381,6 +428,8 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             name=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',track.speaker).strip(' .')[:60] or 'speaker'
             raw=track_folder/f'{index+1:03d}-{name}.txt'
             try:
+                if plan.echo_reduce and index==echo_target_index and echo_status!='complete':
+                    raise ValueError('回り込み低減に失敗したため、原音での認識は自動実行しません。')
                 report(f'文字起こし {index+1}/{len(plan.tracks)}: {track.speaker} / {track.path.name}')
                 warning = transcribe(track,raw,index,len(plan.tracks))
                 warning = warning if isinstance(warning,str) else ''
@@ -429,6 +478,28 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
                     manifest['transcript_status']='partial'
                     issue(f'{fmt.upper()}の保存失敗: {exc}')
             report(f'時系列Merge: {len(rows)}発話、{successful}/{len(plan.tracks)}トラック')
+        if plan.check_duplicates:
+            echo=manifest['echo']
+            if cancelled:
+                echo['review_status']='cancelled'
+            elif any(entries[i]['status'] not in ('complete','partial','no_speech')
+                     for i in (reference_index,echo_target_index)):
+                echo['review_status']='unavailable'
+            else:
+                try:
+                    from echo_review import duplicate_candidates, render_review
+                    candidates=duplicate_candidates(rows,reference_index,echo_target_index,cancel=cancel)
+                    review=folder/f'echo_review_{suffix}.csv'
+                    write_transcript_atomic(review,render_review(candidates),overwrite=False)
+                    files.append(review)
+                    echo.update(review_status='complete',review=review.name,candidates=len(candidates))
+                    report(f'回り込み重複候補: {len(candidates)}件（統合結果からは削除していません）')
+                except InterruptedError:
+                    echo['review_status']='cancelled'
+                    cancelled=True
+                except Exception as exc:
+                    echo['review_status']='failed'
+                    issue(f'重複候補一覧の保存に失敗しました: {exc}')
     if cancelled or (cancel is not None and cancel.is_set()):
         status='中止'
     elif errors:

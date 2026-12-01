@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import font as tkfont, messagebox, ttk
 import webbrowser
 from ui_icons import IconButton, IconMenu, ACTION_ICONS, set_icon_palette, refresh_icon
-from ui_controls import NavigationMenuButton, ToggleSwitch, IconThemeToggle, install_switch_style, system_is_dark
+from ui_controls import AutoScrollbar, NavigationMenuButton, ToggleSwitch, IconThemeToggle, install_switch_style, system_is_dark
 
 UI_FONT = 'Yu Gothic UI' if sys.platform == 'win32' else 'Noto Sans CJK JP'
 LIGHT = {
@@ -318,7 +318,7 @@ def scrollable_body(win: tk.Misc, padding=(16, 12)):
     area = ttk.Frame(shell)
     area.pack(fill='both', expand=True)
     canvas = tk.Canvas(area, highlightthickness=0)
-    bar = ttk.Scrollbar(area, orient='vertical', command=canvas.yview)
+    bar = AutoScrollbar(area, orient='vertical', command=canvas.yview)
     canvas.configure(yscrollcommand=bar.set)
     bar.pack(side='right', fill='y')
     canvas.pack(side='left', fill='both', expand=True)
@@ -649,9 +649,9 @@ class StudioView:
             a.tree.column(key, width=width, minwidth=minimum, stretch=stretch,
                           anchor='center' if key in ('size', 'format') else 'w')
         a.tree.grid(row=0, column=0, sticky='nsew')
-        vbar = ttk.Scrollbar(treeframe, orient='vertical', command=a.tree.yview)
+        vbar = AutoScrollbar(treeframe, orient='vertical', command=a.tree.yview)
         vbar.grid(row=0, column=1, sticky='ns')
-        hbar = ttk.Scrollbar(treeframe, orient='horizontal', command=a.tree.xview)
+        hbar = AutoScrollbar(treeframe, orient='horizontal', command=a.tree.xview)
         hbar.grid(row=1, column=0, sticky='ew')
         a.tree.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
         a.tree.bind('<Double-1>', a._on_tree_double_click)
@@ -706,7 +706,7 @@ class StudioView:
             box = tk.Text(area, height=4, width=width, wrap='word', state='disabled',
                           font=(UI_FONT, 10))
             box.grid(row=1, column=0, sticky='nsew')
-            bar = ttk.Scrollbar(area, orient='vertical', command=box.yview)
+            bar = AutoScrollbar(area, orient='vertical', command=box.yview)
             bar.grid(row=1, column=1, sticky='ns')
             box.configure(yscrollcommand=bar.set)
             a.log_panels.add(area, weight=2 if is_preview else 3)
@@ -932,7 +932,7 @@ class StudioView:
         ttk.Label(outer, text='スタジオの使い方', font=(UI_FONT, 17, 'bold')).pack(anchor='w', pady=(0, 12))
         text = tk.Text(outer, wrap='word', width=65, height=16, font=(UI_FONT, 10))
         text.pack(fill='both', expand=True)
-        bar = ttk.Scrollbar(text, command=text.yview)
+        bar = AutoScrollbar(text, command=text.yview)
         bar.pack(side='right', fill='y')
         text.configure(yscrollcommand=bar.set)
         text.insert('1.0',

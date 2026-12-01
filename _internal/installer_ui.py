@@ -27,7 +27,7 @@ from installation import (InstallationError, get_verified_maintenance_path, insp
                           uninstall_installation, validate_package, version_tuple)
 from portable_runtime import MAX_CONFIG_BYTES, reset_dll_search_path, runtime_environment, setup_selected
 from studio_ui import bind_variable_trace
-from ui_controls import ToggleSwitch, install_switch_style
+from ui_controls import AutoScrollbar, ToggleSwitch, install_switch_style
 from wheel_support import install_wheel_routing
 from setup_context import get_context, packaged_setup, resource_folder, setup_executable
 from output_locations import (default_output_root, output_root, set_output_root,
@@ -368,7 +368,7 @@ class InstallerWindow:
         scroll_area = ttk.Frame(frame)
         scroll_area.pack(fill='both',expand=True)
         self.canvas = tk.Canvas(scroll_area,background='#ffffff',highlightthickness=0)
-        self.scrollbar = ttk.Scrollbar(scroll_area,orient='vertical',command=self.canvas.yview)
+        self.scrollbar = AutoScrollbar(scroll_area,orient='vertical',command=self.canvas.yview)
         self.scrollbar.pack(side='right',fill='y')
         self.canvas.configure(yscrollcommand=self.scrollbar.set)
         self.canvas.pack(side='left',fill='both',expand=True)

@@ -26,7 +26,7 @@ from ui_icons import IconButton
 from studio_ui import (StudioView, UI_FONT, bind_timer_cleanup, bind_variable_trace,
                        scrollable_body, theme_widgets)
 
-from ui_controls import ToggleSwitch, input_folder, destination_buttons
+from ui_controls import AutoScrollbar, ToggleSwitch, input_folder, destination_buttons
 from studio_workflow import CaptureSetupDialog, WelcomeDialog, ResultDialog, open_folder
 
 from screen_capture import has_audio_stream, unique_destination
@@ -478,7 +478,7 @@ class SettingsDialog:
     def scrollable_tab(parent: ttk.Frame) -> tuple[ttk.Frame, tk.Canvas]:
         """Keep all tab inputs accessible on smaller laptop screens."""
         canvas = tk.Canvas(parent, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(parent, orient='vertical', command=canvas.yview)
+        scrollbar = AutoScrollbar(parent, orient='vertical', command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
         canvas.pack(side='left', fill='both', expand=True)
         scrollbar.pack(side='right', fill='y')
@@ -1181,7 +1181,7 @@ class LiveCaptureDialog:
         body=ttk.Frame(shell)
         body.pack(fill='both',expand=True)
         canvas=tk.Canvas(body,highlightthickness=0)
-        scrollbar=ttk.Scrollbar(body,orient='vertical',command=canvas.yview)
+        scrollbar=AutoScrollbar(body,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=scrollbar.set)
         canvas.pack(side='left',fill='both',expand=True)
         scrollbar.pack(side='right',fill='y')
@@ -1595,7 +1595,7 @@ class SpeakerEditDialog:
         wrap = ttk.Frame(container)
         wrap.pack(fill='both', expand=True)
         self.canvas = tk.Canvas(wrap, highlightthickness=0)
-        scroll = ttk.Scrollbar(wrap, orient='vertical', command=self.canvas.yview)
+        scroll = AutoScrollbar(wrap, orient='vertical', command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=scroll.set)
         self.canvas.pack(side='left', fill='both', expand=True)
         scroll.pack(side='right', fill='y')
@@ -1847,7 +1847,7 @@ class GameBarRecordingDialog:
         IconButton(buttons,text='● 録画を開始',style='Primary.TButton',command=self._start).pack(side='right',padx=5)
         area=ttk.Frame(shell);area.pack(fill='both',expand=True)
         canvas=tk.Canvas(area,highlightthickness=0)
-        vbar=ttk.Scrollbar(area,orient='vertical',command=canvas.yview)
+        vbar=AutoScrollbar(area,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=vbar.set)
         canvas.pack(side='left',fill='both',expand=True);vbar.pack(side='right',fill='y')
         body=ttk.Frame(canvas,padding=(3,2,11,10))
@@ -2107,7 +2107,7 @@ class StandardRecordingDialog:
         scroll=ttk.Frame(shell)
         scroll.pack(fill='both',expand=True)
         canvas=tk.Canvas(scroll,highlightthickness=0)
-        bar=ttk.Scrollbar(scroll,orient='vertical',command=canvas.yview)
+        bar=AutoScrollbar(scroll,orient='vertical',command=canvas.yview)
         canvas.configure(yscrollcommand=bar.set)
         canvas.pack(side='left',fill='both',expand=True)
         bar.pack(side='right',fill='y')
@@ -2634,7 +2634,7 @@ class UnifiedApp:
         ttk.Label(area,text='全実行ログ（画面の表示中もリアルタイム更新）').grid(row=0,column=0,sticky='w',pady=(0,6))
         widget=tk.Text(area,wrap='word',font=(UI_FONT,10),state='normal')
         widget.grid(row=1,column=0,sticky='nsew')
-        bar=ttk.Scrollbar(area,orient='vertical',command=widget.yview)
+        bar=AutoScrollbar(area,orient='vertical',command=widget.yview)
         bar.grid(row=1,column=1,sticky='ns')
         widget.configure(yscrollcommand=bar.set)
         widget.insert('1.0',self.logbox.get('1.0','end-1c'))

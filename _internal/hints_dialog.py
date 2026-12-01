@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import default_directory, save_config
 from term_hints import (COMMON_GROUP, MAX_ENTRIES, MAX_GROUPS, hint_summary,
                         read_dictionary, validate_hint_settings, write_dictionary)
-from ui_controls import ToggleSwitch
+from ui_controls import AutoScrollbar, ToggleSwitch
 from ui_icons import IconButton
 
 
@@ -66,7 +66,7 @@ class HintsDialog:
         self.group_tree.column('group', width=132, minwidth=80)
         self.group_tree.column('use', width=50, minwidth=42, stretch=False, anchor='center')
         self.group_tree.grid(row=0, column=0, sticky='nsew')
-        group_scroll = ttk.Scrollbar(left, orient='vertical', command=self.group_tree.yview)
+        group_scroll = AutoScrollbar(left, orient='vertical', command=self.group_tree.yview)
         group_scroll.grid(row=0, column=1, sticky='ns')
         self.group_tree.configure(yscrollcommand=group_scroll.set)
         self.group_tree.bind('<<TreeviewSelect>>', self._change_group)
@@ -89,7 +89,7 @@ class HintsDialog:
         self.word_tree.column('term', width=230, minwidth=100)
         self.word_tree.column('reading', width=165, minwidth=80)
         self.word_tree.grid(row=0, column=0, sticky='nsew')
-        word_scroll = ttk.Scrollbar(right, orient='vertical', command=self.word_tree.yview)
+        word_scroll = AutoScrollbar(right, orient='vertical', command=self.word_tree.yview)
         word_scroll.grid(row=0, column=1, sticky='ns')
         self.word_tree.configure(yscrollcommand=word_scroll.set)
         self.word_tree.bind('<<TreeviewSelect>>', self._select_word)

@@ -30,19 +30,19 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
     <a href="#merge"><span>07</span>結合・変換</a><a href="#settings"><span>08</span>保存先・設定・表示</a>
     <a href="#updates"><span>09</span>更新・修復・削除</a><a href="#help"><span>10</span>困ったとき</a>
   </nav>
-  <p class="small">v1.0.3 操作ガイド<br>このガイドはオフラインでも読めます。画像のリンクで元の大きさを開けます。</p>
+  <p class="small">v1.0.6 操作ガイド<br>このガイドはオフラインでも読めます。画像のリンクで元の大きさを開けます。</p>
 </aside>
 <main>
   <p class="eyebrow">QUICK START · WINDOWS</p>
   <h1>音声から文字へ。<br>画面を見ながら、ひとつずつ。</h1>
   <p class="lead">最初の導入から、録音・文字起こし・話者名の仕上げまで。よく使う操作を、実際の画面と一緒に案内します。</p>
-  <div class="chips"><span class="chip">音声・動画 → TXT / CSV</span><span class="chip">マイク・PC音を録音</span><span class="chip">Game Bar連携</span><span class="chip">v1.0.3</span></div>
+  <div class="chips"><span class="chip">音声・動画 → TXT / CSV</span><span class="chip">マイク・PC音を録音</span><span class="chip">Game Bar連携</span><span class="chip">v1.0.6</span></div>
   <details class="mobile-menu"><summary>目次を開く</summary><nav aria-label="モバイルの目次"><a href="#install">01 インストール</a><a href="#main">02 メイン画面の見方</a><a href="#files">03 ファイルを文字起こし</a><a href="#record">04 録音・ライブ認識</a><a href="#gamebar">05 Game Barで録画</a><a href="#speakers">06 話者名を整える</a><a href="#merge">07 結合・変換</a><a href="#settings">08 保存先・設定・表示</a><a href="#updates">09 更新・修復・削除</a><a href="#help">10 困ったとき</a></nav></details>
   <div class="jump"><a href="#files">手元の録音を文字にする<small>ファイルを追加 → 開始 → 結果を開く</small></a><a href="#record">これから録音する<small>マイク・PC音・同時録音を選ぶ</small></a><a href="#gamebar">画面も一緒に録る<small>Game Barの録画と音声を連動</small></a></div>
 
   <section class="section" id="install">
     <div class="section-title"><span class="step-no">01</span><h2>最初にインストールする</h2></div>
-    <p>最初にダウンロードするのは <code>Unified_Transcriber_Setup_v1.0.3.exe</code> です。保存したexeを開き、画面の案内に沿って進めます。PythonやAIライブラリが未導入のPCでも、同梱ランタイムで本体を起動できます。完了後の自動起動も選べます。</p>
+    <p>最初にダウンロードするのは <code>Unified_Transcriber_Setup_v1.0.6.exe</code> です。保存したexeを開き、最初に表示言語を選んでから画面の案内に沿って進めます。PythonやAIライブラリが未導入のPCでも、同梱ランタイムで本体を起動できます。完了後の自動起動も選べます。</p>
     <ol class="steps">
       <li><strong>インストール先を選ぶ</strong><p>アプリ・Python・追加環境・モデルを置くフォルダーです。</p></li>
       <li><strong>ログ・録音・結果の共通保存先を確認する</strong><p>既定はドキュメント内の<code>UnifiedTranscriber</code>です。別のフォルダーにも変更でき、用途別のサブフォルダーを作成します。</p></li>
@@ -50,7 +50,7 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
       <li><strong>CUDAの表示を確認してから、実行環境とモデルを選ぶ</strong><p>NVIDIA GPU・ドライバーによる利用の見込みを表示します。CPU／GPUと、モデル（既定は<code>large-v3-turbo</code>）を選びます。実際のCUDA利用は環境導入後の診断で確認してください。追加取得にはインターネットと十分な空き容量が必要です。</p></li>
       <li><strong>アプリを起動し、短い音声で確認する</strong><p>新規設定の認識方式は「② faster-whisper + Resemblyzer（推奨）」です。最初は数十秒の録音で、保存先と認識結果を確認しましょう。既存設定では選択済みの方式を保持します。</p></li>
     </ol>
-    <figure><div class="shot"><img src="images/guide-install.png" width="880" alt="v1.0.3のセットアップ画面。インストール先、共通保存先、プログラム登録、録音環境、AIセットを選べる。" loading="lazy"></div><figcaption class="caption">v1.0.3のセットアップ画面。AIセットは任意です。<a href="images/guide-install.png">図を大きく開く</a></figcaption></figure>
+    <figure><div class="shot"><img src="images/guide-install.png" width="880" alt="v1.0.6のセットアップ画面。インストール先、共通保存先、プログラム登録、録音環境、AIセットを選べる。" loading="lazy"></div><figcaption class="caption">v1.0.6のセットアップ画面。AIセットは任意です。<a href="images/guide-install.png">図を大きく開く</a></figcaption></figure>
     <div class="table-wrap"><table><thead><tr><th>導入時の選択</th><th>選ぶとできること</th><th>後から変更</th></tr></thead><tbody><tr><td>プログラム一覧に登録</td><td>Windowsのアプリ一覧から見つけやすくします。</td><td>セットアップexe</td></tr><tr><td>スタートメニューに追加</td><td>アイコンからアプリを起動できます。</td><td>セットアップexe</td></tr><tr><td>録音環境をセットアップ</td><td>マイク・PC音の録音を準備します。</td><td>「録音・録画」のセットアップ</td></tr><tr><td>推奨AIセット（②）</td><td>②の認識方式と選んだモデルで文字起こしを始められます。</td><td>「設定・診断」の一括セットアップ</td></tr></tbody></table></div>
     <p class="note">追加の録音環境やAIモデルの取得に失敗しても、導入済みのアプリは残ります。接続や空き容量を確認し、アプリ内のセットアップから再試行できます。</p>
     <p class="note"><strong>既存のインストールがある場合</strong>インストール済みの版がこのセットアップより新しい番号の場合は通常の更新として導入できません。設定・モデル・録音・結果を別の場所へ退避し、別フォルダーへの導入を検討してください。インストール先内のデータを削除する前に必ず退避してください。古い版から更新した後は、「録音・録画 → 取り込み・環境 → 録音・録画のセットアップ…」を再実行して、音声・動画処理ツールも更新してください。利用中の認識方式を一括セットアップし直す方法でも更新できます。設定やモデルは保持します。未導入の案内が出た場合も同じ操作で修復します。</p>
@@ -61,11 +61,11 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
 
   <section class="section" id="main">
     <div class="section-title"><span class="step-no">02</span><h2>メイン画面の見方</h2></div>
-    <p>上から「準備する」「ファイルを選ぶ」「結果を見る」「開始する」の順に並んでいます。アプリ TOP の「画面付き操作ガイド」から、このガイドを直接開けます（下の画面例はv1.0.3の実画面を使い、架空のデータで再撮影しました）。画像上の番号を押すと、対応する説明へ移動できます。</p>
+    <p>上から「準備する」「ファイルを選ぶ」「結果を見る」「開始する」の順に並んでいます。アプリ TOP の「画面付き操作ガイド」から、このガイドを直接開けます（下の画面例はv1.0.6の実画面を使い、架空のデータで再撮影しました）。画像上の番号を押すと、対応する説明へ移動できます。</p>
     <figure><div class="shot"><img src="images/main-light.png" width="1180" height="900" alt="メイン画面。上部に録音と設定、中央にファイル一覧、左下に認識文、右下に詳細ログ、最下部に開始と停止がある。">
       <a class="pin" href="#record" style="left:28%;top:10.5%" aria-label="1 録音とGame Bar">1</a><a class="pin" href="#settings" style="left:95%;top:17%" aria-label="2 認識方式と詳細設定">2</a><a class="pin" href="#files" style="left:83%;top:32%" aria-label="3 ファイル一覧">3</a><a class="pin" href="#preview" style="left:41%;top:68.5%" aria-label="4 認識プレビューとコピー">4</a><a class="pin" href="#help" style="left:92%;top:68.5%" aria-label="5 詳細ログ">5</a><a class="pin" href="#stop" style="left:34%;top:91.5%" aria-label="6 開始と停止">6</a>
     </div><figcaption class="caption">架空のファイル名・本文を使った画面例。<a href="images/main-light.png">画像を大きく開く</a></figcaption></figure>
-    <div class="legend"><p><span class="bubble">1</span><span><strong>録音・Game Bar</strong><br>すぐ開始するボタン。設定を開きたいときはShift＋クリック。</span></p><p><span class="bubble">2</span><span><strong>認識方式・詳細設定</strong><br>方式、モデル、CPU/GPU、保存先を確認します。</span></p><p><span class="bubble">3</span><span><strong>ファイル一覧（キュー）</strong><br>追加した順に処理します。完了した項目から結果を開けます。</span></p><p><span class="bubble">4</span><span><strong>認識プレビュー</strong><br>認識した文章を表示。「コピー」で全文をコピーします。</span></p><p><span class="bubble">5</span><span><strong>詳細ログ</strong><br>進捗やエラーの理由を確認します。別ウィンドウでも開けます。</span></p><p><span class="bubble">6</span><span><strong>開始・停止</strong><br>通常の文字起こしを開始します。「すべて停止」は上部にあります。</span></p></div>
+    <div class="legend"><p><span class="bubble">1</span><span><strong>録音・Game Bar</strong><br>すぐ開始するボタン。設定を開きたいときはShift＋クリック。</span></p><p><span class="bubble">2</span><span><strong>認識方式・詳細設定</strong><br>方式、モデル、CPU/GPU、保存先を確認します。</span></p><p><span class="bubble">3</span><span><strong>ファイル一覧（キュー）</strong><br>追加した順に処理します。完了した項目から結果を開けます。</span></p><p><span class="bubble">4</span><span><strong>認識プレビュー</strong><br>認識した文章を表示。「コピー」で全文をコピーします。</span></p><p><span class="bubble">5</span><span><strong>詳細ログ</strong><br>進捗やエラーの理由を確認します。別ウィンドウでも開けます。</span></p><p><span class="bubble">6</span><span><strong>開始・停止</strong><br>通常の文字起こしを開始します。TOPは通常停止後に「すべて停止」に切り替わります。</span></p></div>
     <h3>メニューから操作を選ぶ</h3>
     <figure><div class="shot"><img src="images/menu-light.png" width="1180" alt="左のカテゴリと右の操作を分けたメニュー。選択中の場所と操作の説明を表示します。" loading="lazy"></div><figcaption class="caption">「設定・診断」の画面例。<a href="images/menu-compact.png">小さい画面での表示</a> ／ <a href="images/menu-dark.png">ダーク表示</a></figcaption></figure>
     <p>「録音・録画」「ツール」「設定・診断」「追加メニュー」「選択項目」を押すと、そのボタンの近くにメニューが開きます。ファイル一覧や認識方式の位置は変わりません。</p>
@@ -110,7 +110,7 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
 
   <section class="section" id="merge">
     <div class="section-title"><span class="step-no">07</span><h2>ファイルを結合・変換する</h2></div>
-    <div class="callout"><h3>パラレル音声の文字起こし・Mix（v1.0.5以降）</h3><p>「ツール → パラレル音声の文字起こし・ミックス…」でCraigなどの話者別音声フォルダーを選択します。先頭番号を除く話者名、開始オフセット（通常0秒）、TXT/CSV、Mix形式を指定できます。各音声を話者分離なしで認識し、重複発話を保持した時系列Mergeと、最長音声までの同期Mixを生成します。結果は新しいフォルダーへ保存し、失敗時も元音声・生成済み結果は保持します。v1.0.6以降では直下の出力名に入力フォルダー名を付与し、通常の発話分割を80文字・10秒の目安に緩和します（明示的な字幕設定を優先）。既存Mixは入力フォルダーから除いてください。</p></div>
+    <div class="callout"><h3>パラレル音声の文字起こし・Mix（v1.0.5以降）</h3><p>「ツール → パラレル音声の文字起こし・ミックス…」でCraigなどの話者別音声フォルダーを選択します。先頭番号を除く話者名、開始オフセット（通常0秒）、TXT/CSV、Mix形式を指定できます。各音声を話者分離なしで認識し、重複発話を保持した時系列Mergeと、最長音声までの同期Mixを生成します。結果は新しいフォルダーへ保存し、失敗時も元音声・生成済み結果は保持します。v1.0.6以降では直下の出力名に入力フォルダー名を付与し、通常の発話分割を80文字・10秒の目安に緩和します（明示的な字幕設定を優先）。既存Mixは入力フォルダーから除いてください。</p><figure><div class="shot"><img src="images/guide-parallel.png" alt="話者別音声の取り込み、話者名、開始オフセットとMix設定" loading="lazy"></div><figcaption class="caption"><a href="images/guide-parallel.png">画像を大きく開く</a></figcaption></figure></div>
     <p class="path">「ツール → 結合・音声の抽出」／「ツール → 変換・話者名」</p>
     <ol class="steps"><li><strong>結合する種類を選び、ファイルを追加</strong><p>TXT結合、CSV結合、音声結合から選びます。音声結合には動画も入力でき、音声だけを取り出して結合できます。</p></li><li><strong>順番・保存先・名前を確認する</strong><p>「↑ 上へ」「↓ 下へ」で並べ替えます。手動の順番を保つときは「手動順・追加順」を選びます。</p></li><li><strong>必要なら元ファイルの退避をONにし、結合を開始</strong><p>「結合成功後、元ファイルを各フォルダーの _old に移動」は初期OFFです。ONの場合、結合結果を保存できた後に元ファイルを退避します。</p></li></ol>
     <figure><div class="shot"><img src="images/guide-merge.png" width="1120" height="900" alt="TXT結合。結合順、保存フォルダー、ファイル名、元ファイルを_oldへ移すトグルを選べる。" loading="lazy"></div><figcaption class="caption">元ファイルを退避するトグルをONにした表示例。実際の初期値はOFFです。<a href="images/guide-merge.png">画像を大きく開く</a></figcaption></figure>
@@ -158,7 +158,7 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
     <div class="table-wrap"><table><thead><tr><th>インストール済みの版</th><th>選べる操作</th><th>目的</th></tr></thead><tbody><tr><td>セットアップexeより古い</td><td>更新</td><td>設定やデータを残して新しい版へ進む</td></tr><tr><td>同じ版</td><td>修復／アンインストール／キャンセル</td><td>不足したアプリファイルを直す、削除する、作業をやめる</td></tr><tr><td>より新しい版</td><td>新しい版の保守プログラムで修復／アンインストール／キャンセル</td><td>古いセットアップによる上書きはしない</td></tr></tbody></table></div>
     <p>インストール先にある<code>UnifiedTranscriberSetup.exe</code>からも保守画面を開けます。古いセットアップexeから新しいアプリを上書きして、意図せず前の版へ戻すことはありません。</p>
     <p>手動で更新・修復・アンインストールする場合は、先に通知領域アイコンの「アプリを終了」で完全に終了します。保守画面からアンインストールすると、このインストール先の自動起動登録も解除します。</p>
-    <figure><div class="shot"><img src="images/guide-maintenance.png" width="880" alt="同じ版が入っている場合の修復とアンインストールの説明図。" loading="lazy"></div><figcaption class="caption">v1.0.3の保守画面。<a href="images/guide-maintenance.png">図を大きく開く</a></figcaption></figure>
+    <figure><div class="shot"><img src="images/guide-maintenance.png" width="880" alt="同じ版が入っている場合の修復とアンインストールの説明図。" loading="lazy"></div><figcaption class="caption">v1.0.6の保守画面。<a href="images/guide-maintenance.png">図を大きく開く</a></figcaption></figure>
     <h3>アプリを削除する</h3>
     <p>アプリを終了し、保守画面で「アンインストール」を選びます。削除するフォルダーを確認して進めると、アプリと、そのフォルダー内に保存した設定・実行環境・モデル・出力を削除します。必要な録音や結果は、先に別のフォルダーへ退避してください。</p>
     <p class="note warning"><strong>フォルダーを手動で削除する場合</strong>アプリの実体はインストール先フォルダーにまとまっています。ただし、登録したプログラム一覧やショートカットの項目がWindows側に残ることがあります。これらも片付けるには、保守画面からアンインストールしてください。ドキュメントなどインストール先の外に保存した録音・結果・ログ、旧版がユーザーフォルダーへ保存した設定は、そのまま残ります。</p>
@@ -175,9 +175,9 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
     <p class="note warning">ログにはファイルパス、デバイス名、認識結果が含まれる場合があります。誰かへ共有する前に内容を確認してください。</p>
     <div class="inline-links"><a href="USAGE.md">テキスト版の操作ガイド</a><a href="PRIVACY.md">設定・データの取り扱い</a><a href="VALIDATION.md">検証範囲</a><a href="PACKAGING.md">配布形式と警告</a><a href="CHANGELOG.md">リリース情報</a><a href="#">先頭へ戻る</a></div>
   </section>
-  <footer class="footer">文字起こし統合スタジオ v1.0.3 · 画面例はv1.0.3の画面を仮想デスクトップで撮影したものです。Windows実機の細部は異なる場合があります。実際のアプリに架空のサンプルを表示しています。画面サイズや表示モードにより、配置や見える範囲が変わります。AIによる認識・話者分離は推定のため、必要に応じて原音と照合してください。</footer>
+  <footer class="footer">文字起こし統合スタジオ v1.0.6 · 画面例はv1.0.6の画面を仮想デスクトップで撮影したものです。Windows実機の細部は異なる場合があります。実際のアプリに架空のサンプルを表示しています。録音や更新の進行は操作説明用の状態再現です。画面サイズや表示モードにより、配置や見える範囲が変わります。AIによる認識・話者分離は推定のため、必要に応じて原音と照合してください。</footer>
 </main>
 </div>
-<section><h2>v1.0.4 の操作改善</h2><p>TOPは1回目が通常停止、もう一度押すと全停止です。通常停止では保存と設定済みの文字起こしを続けます。停止キーの操作は無音のWindows通知で受け付けたことを知らせます。</p><p>×で通知領域へ閉じてから再表示すると、正常完了した一覧項目と保存済みプレビューを整理します。未完了・失敗・中断分、処理中の画面は保持し、保存済みの録音・TXT・CSV・ログは削除しません。単なる最小化では整理しません。</p><p>インストーラーの最初と設定・診断の「表示言語」から日本語／英語を選択できます。音声認識の言語とは独立しています。録音の新規既定はマイク＋PC再生音です。掲載スクリーンショットはv1.0.3の参考画像で、一部表示が異なります。</p></section>
+<section><h2>v1.0.4 の操作改善</h2><p>TOPは1回目が通常停止、もう一度押すと全停止です。通常停止では保存と設定済みの文字起こしを続けます。停止キーの操作は無音のWindows通知で受け付けたことを知らせます。</p><p>×で通知領域へ閉じてから再表示すると、正常完了した一覧項目と保存済みプレビューを整理します。未完了・失敗・中断分、処理中の画面は保持し、保存済みの録音・TXT・CSV・ログは削除しません。単なる最小化では整理しません。</p><p>インストーラーの最初と設定・診断の「表示言語」から日本語／英語を選択できます。音声認識の言語とは独立しています。録音の新規既定はマイク＋PC再生音です。掲載スクリーンショットはv1.0.6の参考画像で、一部表示が異なります。</p></section>
 </body>
 </html>

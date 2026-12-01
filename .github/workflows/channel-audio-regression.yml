@@ -36,7 +36,8 @@ jobs:
       - name: Compile source
         run: python -m compileall -q _internal
       - name: Install NumPy for real DSP tests
-        run: python -m pip install --disable-pip-version-check --only-binary=:all: numpy==2.2.6
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: numpy==2.2.6
       - name: Windows Tk, channel dispatch, echo reduction and existing GUI
         run: python -m unittest -v test_echo_reduce test_channel_audio test_channel_audio_gui test_auto_scrollbar test_parallel_audio test_parallel_audio_gui test_v25_studio_ui test_navigation_panel test_v29_navigation test_ui_locale test_installer_ui
   real-media:
@@ -61,6 +62,7 @@ jobs:
         run: |
           command -v ffmpeg && command -v ffprobe || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
       - name: Install NumPy for real DSP tests
-        run: python -m pip install --disable-pip-version-check --only-binary=:all: numpy==2.2.6
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: numpy==2.2.6
       - name: Real multi-stream video, FLAC, stereo, 4ch, echo reduction and existing mix
         run: python -m unittest -v test_echo_reduce test_channel_audio test_parallel_audio

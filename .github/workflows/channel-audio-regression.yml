@@ -1,0 +1,54 @@
+name: Verify explicit channel transcription and auto scrollbars
+on:
+  pull_request:
+    paths:
+      - '_internal/channel_audio.py'
+      - '_internal/parallel_*.py'
+      - '_internal/ui_controls.py'
+      - '_internal/studio_ui.py'
+      - '_internal/unified_gui.py'
+      - '_internal/core.py'
+      - '_internal/engines/**'
+      - '_internal/tests/test_channel_*.py'
+      - '_internal/tests/test_auto_scrollbar.py'
+      - '.github/workflows/channel-audio-regression.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      PYTHONPATH: '_internal;_internal/tests'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Compile source
+        run: python -m compileall -q _internal
+      - name: Windows Tk, channel dispatch and existing GUI
+        run: python -m unittest -v test_channel_audio test_channel_audio_gui test_auto_scrollbar test_parallel_audio test_parallel_audio_gui test_v25_studio_ui test_navigation_panel test_v29_navigation test_ui_locale test_installer_ui
+  real-media:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      PYTHONPATH: '_internal:_internal/tests'
+      CHANNEL_REQUIRE_FFMPEG: '1'
+      PARALLEL_REQUIRE_FFMPEG: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Ensure FFmpeg and FFprobe
+        run: |
+          command -v ffmpeg && command -v ffprobe || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - name: Real multi-stream video, FLAC, stereo, 4ch and existing mix
+        run: python -m unittest -v test_channel_audio test_parallel_audio

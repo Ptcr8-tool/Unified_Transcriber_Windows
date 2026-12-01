@@ -97,6 +97,9 @@ class ParallelPlan:
                     media.suffix.lower() not in SUPPORTED_EXTENSIONS | AUDIO_EXTENSIONS):
                 raise ValueError('入力の音声・動画ファイルを確認してください。')
         for t in self.tracks:
+            if media is not None and any(other.diarize and other is not t and
+                    t.speaker.casefold().startswith(other.speaker.casefold()+' / ') for other in self.tracks):
+                raise ValueError('話者分離ラベルと重複する名前は使用できません。')
             path = t.path.resolve()
             if media is None:
                 if (t.path.is_symlink() or path.parent != source or not path.is_file()
@@ -411,7 +414,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
         manifest['transcript_status']='complete' if complete else 'cancelled' if cancelled else 'partial' if successful else 'failed'
         if successful or rows:
             stem='merged' if complete else 'merged_partial'
-            message='' if complete else f'未完了: {successful}/{len(plan.tracks)} トラック完全完了（話者分離の注意を含む結果あり。失敗・中断分は除外）'
+            message='' if complete else f'未完了: {successful}/{len(plan.tracks)} トラック完全完了（失敗・中断分は除外、話者分離の注意がある結果は保持）'
             when=datetime.now().isoformat(timespec='seconds')
             for fmt in ('txt','csv'):
                 if plan.transcript_mode not in (fmt,'both'):

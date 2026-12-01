@@ -146,6 +146,7 @@ class ParallelAudioDialog:
         self.source_file=None
         self.channel_labels={}
         self.channel_hint.pack_forget()
+        self.make_mix.set(True)
         self.source.set(str(folder))
         if self.app.config.output_same_as_input:
             self.output.set(str(folder))
@@ -200,7 +201,7 @@ class ParallelAudioDialog:
 
     def render_tracks(self,tracks):
         for widget in self.track_table.winfo_children():
-            if int(widget.grid_info()['row'])>0:
+            if int(widget.grid_info().get('row',0))>0:
                 widget.destroy()
         self.entries=[]
         self.channel_modes=[]

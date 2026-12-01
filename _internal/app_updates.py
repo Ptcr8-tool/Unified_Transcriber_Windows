@@ -21,7 +21,7 @@ from typing import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import (HTTPSHandler, HTTPRedirectHandler, ProxyHandler,
-                            Request, build_opener)
+                            Request, build_opener, getproxies, proxy_bypass)
 
 REPOSITORY = 'Ptcr8-tool/Unified_Transcriber_Windows'
 RELEASE_API = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
@@ -32,8 +32,8 @@ METADATA_LIMIT = 1024 * 1024
 CHECKSUM_LIMIT = 64 * 1024
 BUNDLE_LIMIT = 4 * 1024 * 1024
 INSTALLER_LIMIT = 1024 * 1024 * 1024
-REQUEST_TIMEOUT = 15  # Metadata
-ASSET_REQUEST_TIMEOUT = 45  # CDN response / socket read timeout
+REQUEST_TIMEOUT = 35  # Metadata connection / socket read timeout
+ASSET_REQUEST_TIMEOUT = 60  # CDN response / socket read timeout
 METADATA_TRANSFER_TIMEOUT = 120
 TRANSFER_TIMEOUT = 30 * 60  # Up to 30 minutes for large installers
 READ_CHUNK_BYTES = 128 * 1024  # Low-bandwidth networks need smaller reads
@@ -185,9 +185,59 @@ class _SafeRedirects(HTTPRedirectHandler):
                                        'Accept-Encoding': 'identity'})
 
 
+def _request_stage(url: str) -> str:
+    """Safe diagnostic label; never include signed CDN URLs or proxy credentials."""
+    if url == RELEASE_API:
+        return '更新情報の確認 (api.github.com)'
+    if url == REPOSITORY_API:
+        return '配布元の確認 (api.github.com)'
+    filename = urlsplit(url).path.rsplit('/', 1)[-1]
+    if filename == 'SHA256SUMS.txt':
+        return 'チェックサムの取得'
+    if filename.endswith('.sigstore.json'):
+        return 'ビルド出所証明の取得'
+    if filename.endswith('.exe'):
+        return 'セットアップEXEの取得'
+    return '更新ファイルの取得'
+
+
+def _public_proxies(url: str) -> dict[str, str]:
+    """Follow the configured HTTP CONNECT proxy for HTTPS without credentials.
+
+    urllib reads environment proxies and Windows' static Internet Settings.
+    Do not send GitHub tokens, proxy passwords, cookies, or Windows integrated
+    credentials. TLS hostname/CA validation is still performed on the target.
+    PAC/WPAD resolution and authenticated proxies are not implemented here.
+    """
+    host = _url_parts(url).hostname
+    proxies = getproxies()
+    raw = proxies.get('https') or proxies.get('all')
+    if not raw or proxy_bypass(host):
+        return {}
+    try:
+        if not isinstance(raw, str) or any(ord(c) <= 32 or ord(c) >= 127 for c in raw) or '\\' in raw:
+            raise ValueError('Invalid proxy')
+        parts = urlsplit(raw if '://' in raw else 'http://'+raw)
+        if parts.username is not None or parts.password is not None:
+            raise UpdateUnavailable('認証情報を含むプロキシURLには対応していません。'
+                                    '認証なしのHTTPプロキシ、または手動更新をご利用ください。')
+        if (parts.scheme != 'http' or not parts.hostname or parts.path not in ('','/') or
+                parts.query or parts.fragment or parts.port == 0):
+            raise ValueError('Unsupported proxy')
+        # Preserve only a validated, anonymous HTTP endpoint. Do not copy
+        # arbitrary environment variables or enable HTTP destination URLs.
+        return {'https': 'http://'+parts.netloc}
+    except (ValueError, TypeError) as exc:
+        raise UpdateUnavailable('設定されているプロキシの形式に対応していません。'
+                                'HTTPプロキシ設定をご確認ください。手動更新も可能です。') from None
+
+
 def _opener(url: str, *, asset: bool):
-    return build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context()),
-                        _SafeRedirects(url, asset=asset))
+    proxies = _public_proxies(url)
+    transport = build_opener(ProxyHandler(proxies), HTTPSHandler(context=ssl.create_default_context()),
+                             _SafeRedirects(url, asset=asset))
+    transport._update_connection = '設定済みプロキシ' if proxies else '直接接続'
+    return transport
 
 
 def _read_response(url: str, limit: int, *, asset: bool, opener=None,
@@ -202,17 +252,25 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
         'Accept-Encoding': 'identity',
         'X-GitHub-Api-Version': '2022-11-28',
     })
-    transport = opener or _opener(url, asset=asset)
+    stage = _request_stage(url)
+    route = ''
     if cancelled is not None and cancelled():
         raise UpdateCancelled('更新のダウンロードをキャンセルしました。')
     started = time.monotonic()
     deadline = TRANSFER_TIMEOUT if asset and limit > BUNDLE_LIMIT else METADATA_TRANSFER_TIMEOUT
     socket_timeout = ASSET_REQUEST_TIMEOUT if asset else REQUEST_TIMEOUT
     try:
+        try:
+            transport = opener or _opener(url, asset=asset)
+        except UpdateUnavailable as exc:
+            raise UpdateUnavailable(f'【{stage}】{exc}') from None
+        mode = getattr(transport, '_update_connection', '')
+        if mode in ('設定済みプロキシ', '直接接続'):
+            route = f' / {mode}'
         with transport.open(request, timeout=socket_timeout) as response:
             status = getattr(response, 'status', 200)
             if status != 200:
-                raise UpdateUnavailable('更新情報を取得できませんでした。')
+                raise UpdateUnavailable(f'【{stage}{route}】更新情報を取得できませんでした。')
             if response.headers.get('Content-Encoding', 'identity').lower() not in ('', 'identity'):
                 raise UpdateSecurityError('圧縮された更新レスポンスを拒否しました。')
             final_url = response.geturl()
@@ -236,7 +294,7 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
                     if cancelled is not None and cancelled():
                         raise UpdateCancelled('更新のダウンロードをキャンセルしました。')
                     if time.monotonic() - started > deadline:
-                        raise UpdateError('更新ファイルの受信が時間内に完了しませんでした。'
+                        raise UpdateError(f'【{stage}{route}】更新ファイルの受信が時間内に完了しませんでした。'
                                           ' リリースページからの手動更新も可能です。')
                     chunk = response.read(min(READ_CHUNK_BYTES, limit - total + 1))
                     if not chunk:
@@ -261,20 +319,27 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
             return b''.join(chunks)
     except HTTPError as exc:
         if exc.code == 404:
-            raise UpdateUnavailable('公開された更新情報がありません。現在は非公開、または未公開の可能性があります。') from exc
-        raise UpdateUnavailable('GitHubから更新情報を取得できませんでした。時間をおいて再試行してください。') from exc
+            raise UpdateUnavailable(f'【{stage}{route}】公開された更新情報がありません。'
+                                    '現在は非公開、または未公開の可能性があります。') from exc
+        if exc.code == 407:
+            raise UpdateUnavailable(f'【{stage}{route}】プロキシ認証が必要です。'
+                                    '本アプリはプロキシ認証に未対応です。手動更新をご利用ください。') from exc
+        raise UpdateUnavailable(f'【{stage}{route}】GitHubから更新情報を取得できませんでした（HTTP {exc.code}）。'
+                                '時間をおいて再試行してください。') from exc
     except (URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, 'reason', exc)
         if isinstance(reason, ssl.SSLCertVerificationError):
             detail = 'TLS証明書を検証できませんでした。PCの日時・証明書・ネットワーク管理設定を確認してください。'
         elif isinstance(reason, TimeoutError):
-            detail = '接続がタイムアウトしました。接続を確認して再試行してください。'
+            detail = f'接続がタイムアウトしました（通信待機上限 {socket_timeout} 秒）。'
+        elif isinstance(reason, OSError) and re.match(r'^Tunnel connection failed: 407(?:\s|$)', str(reason)):
+            detail = 'プロキシ認証が必要です。本アプリはプロキシ認証に未対応です。'
         else:
             # Remote/proxy exception text can contain credentials or private
             # URLs. Record the category, never its arbitrary message.
             detail = 'ネットワークの接続・プロキシ設定を確認してください。'
-        raise UpdateUnavailable('更新サーバーに接続できませんでした。'+detail+
-            ' 非公開リポジトリでは自動更新を取得できません。GitHubのリリースから手動で更新できます。') from exc
+        raise UpdateUnavailable(f'【{stage}{route}】更新サーバーに接続できませんでした。'+detail+
+            ' GitHubのリリースから手動で更新できます。') from exc
 
 
 def _asset(assets: list, name: str, tag: str, limit: int, *, required: bool = True):
@@ -406,8 +471,10 @@ def verify_github_provenance(installer: Path, bundle: Path, info: UpdateInfo) ->
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     timeout=VERIFY_TIMEOUT, check=False, env=env, cwd=private_config,
                                     creationflags=flags)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise UpdateSecurityError('更新の署名検証を完了できませんでした。') from exc
+        except subprocess.TimeoutExpired as exc:
+            raise UpdateSecurityError('【署名・出所証明の検証】検証がタイムアウトしました。更新は実行しません。') from exc
+        except OSError as exc:
+            raise UpdateSecurityError('【署名・出所証明の検証】更新の署名検証を開始できませんでした。') from exc
         if result.returncode or len(result.stdout) > BUNDLE_LIMIT:
             raise UpdateSecurityError('更新の署名または配布元を確認できません。自動更新を中止しました。')
         verified = _load_json(result.stdout)

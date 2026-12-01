@@ -411,7 +411,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
         cancelled=cancelled or bool(cancel is not None and cancel.is_set())
         rows=chronological(rows)
         complete=successful==len(plan.tracks) and not cancelled
-        manifest['transcript_status']='complete' if complete else 'cancelled' if cancelled else 'partial' if successful else 'failed'
+        manifest['transcript_status']='complete' if complete else 'cancelled' if cancelled else 'partial' if successful or rows else 'failed'
         if successful or rows:
             stem='merged' if complete else 'merged_partial'
             message='' if complete else f'未完了: {successful}/{len(plan.tracks)} トラック完全完了（失敗・中断分は除外、話者分離の注意がある結果は保持）'

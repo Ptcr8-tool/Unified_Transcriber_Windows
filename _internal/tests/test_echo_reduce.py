@@ -138,6 +138,60 @@ class RealEchoTests(unittest.TestCase):
             self.assertEqual(a.getnframes(),b.getnframes())
             self.assertEqual(a.readframes(n),b.readframes(n))
 
+    def test_real_worker_passes_cleaned_wav_only_to_selected_mic(self):
+        import shutil
+        import queue
+        import threading
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from core import Config
+        from parallel_job import parallel_worker
+        from process_control import ProcessRegistry, kill_owned_process
+
+        ffmpeg=shutil.which('ffmpeg')
+        ffprobe=shutil.which('ffprobe')
+        if not ffmpeg or not ffprobe:
+            if os.environ.get('CHANNEL_REQUIRE_FFMPEG')=='1':
+                self.fail('FFmpeg/FFprobe required for integration')
+            self.skipTest('FFmpeg/FFprobe absent')
+        n=dsp.BLOCK
+        reference=self.rng.normal(0,.07,n)
+        mic=np.r_[np.zeros(1920),reference[:-1920]]*.8+self.rng.normal(0,.025,n)
+        source=self.root/'meeting.wav'
+        with wave.open(str(source),'wb') as out:
+            out.setparams((2,2,48000,0,'NONE','not compressed'))
+            out.writeframes(np.clip(np.rint(np.column_stack((reference,mic))*32768),
+                                    -32768,32767).astype('<i2').tobytes())
+        before=source.read_bytes()
+        tracks=(Track(source,'PC',0,0,0,True),Track(source,'本人',0,0,1,False))
+        plan=ParallelPlan(self.root,self.root/'out',tracks,source_file=source,
+            echo_reference=(0,0),echo_target=(0,1),echo_reduce=True,check_duplicates=True)
+        event=threading.Event()
+        app=SimpleNamespace(hf_token='',stop_event=event,processes=ProcessRegistry(event),
+                            events=queue.Queue(),process_lock=threading.Lock(),
+                            _resolve_device=lambda *_:'cpu',_kill=kill_owned_process)
+        seen=[]
+        def asr(track,output,cfg,python,device):
+            # Use a harmless fixture child in place of the large recognition model.
+            seen.append((track.diarize,track.path.name,track.path.is_file()))
+            return [str(python),'-X','utf8','-c',
+                    "from pathlib import Path;import sys;Path(sys.argv[1]).write_text("
+                    "'[00:00:00.500] SPEAKER_00: sample utterance\\n',encoding='utf-8')",str(output)]
+        with patch('parallel_job.media_binary',side_effect=lambda name,*_:
+                   ffprobe if name=='ffprobe' else ffmpeg), \
+             patch('parallel_job.build_asr_command',side_effect=asr):
+            parallel_worker(app,plan,Config(),Path(sys.executable),ffmpeg)
+        self.assertEqual(seen,[(True,'stream0_ch1.wav',True),
+                               (False,'echo_reduced_meeting.wav',True)])
+        folder=next(plan.output_root.iterdir())
+        manifest=json.loads((folder/'tracks_meeting.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['status'],'完了')
+        self.assertGreater(manifest['echo']['stats']['applied_blocks'],0)
+        self.assertEqual(manifest['echo']['candidates'],1)
+        self.assertTrue((folder/'echo_reduced_meeting.wav').exists())
+        self.assertEqual(source.read_bytes(),before)
+        self.assertFalse(app.processes.active())
+
     def test_cancellation_and_existing_output_are_safe(self):
         n=dsp.BLOCK+1000
         reference=self.wav('ref.wav',np.zeros(n))

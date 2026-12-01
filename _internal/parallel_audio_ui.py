@@ -86,8 +86,8 @@ class ParallelAudioDialog:
             combo.grid(row=row,column=1,sticky='w',padx=7)
             self.mix_controls.append(combo)
         ttk.Label(body,text=self.tr(
-            '結果: merged.txt / merged.csv、mix音声、話者別TXT、tracks.json。未完了時は merged_partial を出力し、元音声と途中結果を保持します。字幕向けの分割設定は現在の設定を使用します。フォルダーに別のMix音声がある場合は、取り込み前に除いてください。',
-            'Outputs: merged TXT/CSV, mix audio, per-track TXT, and tracks.json. Incomplete recognition uses merged_partial. Originals and recovery files are retained. Current caption splitting settings apply. Remove any existing mix from the input folder before importing.'),
+            '結果: merged_<元フォルダー名>.txt / .csv、mix_<元フォルダー名>、tracks_<元フォルダー名> フォルダー・JSON。未完了時は merged_partial_<元フォルダー名> を出力します。通常の発話は細切れを抑える目安（80文字・10秒）でまとめ、字幕向け分割を有効にしている場合はその設定を優先します。元音声・途中結果を保持します。既存のMixは取り込み前に除いてください。',
+            'Outputs: merged_<source folder>.txt / .csv, mix_<source folder>, and tracks_<source folder> directory / JSON. Incomplete results use merged_partial_<source folder>. Default utterance grouping targets 80 characters / 10 seconds; explicit caption settings take priority. Originals and recovery files are retained. Remove any existing mix before importing.'),
             wraplength=850).pack(anchor='w',pady=(5,4))
         IconButton(footer,text=self.tr('キャンセル','Cancel'),command=self.win.destroy).pack(side='right',padx=(8,0))
         self.go=IconButton(footer,text=self.tr('処理を開始','Start processing'),style='Primary.TButton',command=self.start)

@@ -6,10 +6,10 @@ import tempfile
 import sys
 
 try:
-    from .parallel_track_support import render_single_track, pcm_is_silent
+    from .parallel_track_support import render_single_track, pcm_is_silent, DEFAULT_MAX_CHARS, DEFAULT_MAX_SECONDS
     from .worker_io import write_transcript_atomic, TranscriptRecovery, transcript_separator
 except ImportError:
-    from parallel_track_support import render_single_track, pcm_is_silent
+    from parallel_track_support import render_single_track, pcm_is_silent, DEFAULT_MAX_CHARS, DEFAULT_MAX_SECONDS
     from worker_io import write_transcript_atomic, TranscriptRecovery, transcript_separator
 
 def main(argv=None):
@@ -24,8 +24,8 @@ def main(argv=None):
     parser.add_argument('--aligner', default='')
     parser.add_argument('--max-tokens', type=int, default=4096)
     parser.add_argument('--blank-lines', type=int, default=0)
-    parser.add_argument('--max-chars', type=int, default=56)
-    parser.add_argument('--max-seconds', type=float, default=6.0)
+    parser.add_argument('--max-chars', type=int, default=DEFAULT_MAX_CHARS)
+    parser.add_argument('--max-seconds', type=float, default=DEFAULT_MAX_SECONDS)
     args = parser.parse_args(argv)
     source, output = args.input.resolve(), args.output.resolve()
     if not source.is_file() or source == output or output.exists():

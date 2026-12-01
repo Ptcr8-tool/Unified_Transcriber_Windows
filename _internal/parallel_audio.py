@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 import csv
+import hashlib
 import io
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
@@ -187,10 +188,20 @@ def render_csv(rows: Sequence[Utterance], *, model='', asr='', device='', when='
             'model':model,'asr':asr,'device':device})
     return output.getvalue()
 
+def source_name_suffix(source_dir: Path) -> str:
+    """Use the original folder name, retaining a stable digest if shortening it."""
+    original = source_dir.resolve().name
+    label = re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',original).strip(' .') or 'audio'
+    if len(label) > 80:
+        digest = hashlib.sha256(original.encode('utf-8')).hexdigest()[:10]
+        label = label[:69].rstrip(' .')+'_'+digest
+    return label
+
+
 def result_directory(plan: ParallelPlan) -> Path:
     root = plan.output_root.resolve()
     root.mkdir(parents=True,exist_ok=True)
-    label = re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',plan.source_dir.name).strip(' .')[:80] or 'audio'
+    label = source_name_suffix(plan.source_dir)
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     for index in range(10000):
         folder = root / (f'{label}_parallel_{stamp}' + (f'_{index}' if index else ''))
@@ -280,9 +291,12 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
         raise ValueError('処理に必要な実行環境がありません。')
     check_cancel(cancel)
     folder = result_directory(plan)
+    suffix = source_name_suffix(plan.source_dir)
+    manifest_path = folder/f'tracks_{suffix}.json'
     entries = [{'file':t.path.name,'speaker':t.speaker,'offset_ms':t.offset_ms,
                 'status':'pending' if plan.transcript else 'not_requested'} for t in plan.tracks]
     manifest = {'version':1,'source_folder':str(plan.source_dir.resolve()),
+                'source_name':plan.source_dir.resolve().name,'output_name_suffix':suffix,
                 'timeline':'decoded audio start + offset_ms','tracks':entries,
                 'mix_status':'pending' if plan.mix else 'not_requested',
                 'transcript_status':'pending' if plan.transcript else 'not_requested',
@@ -299,7 +313,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
                 out.write(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
                 out.flush()
                 os.fsync(out.fileno())
-            os.replace(temp,folder/'tracks.json')
+            os.replace(temp,manifest_path)
         finally:
             temp.unlink(missing_ok=True)
     def issue(message):
@@ -308,7 +322,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
     save_manifest()
     report(f'出力フォルダー: {folder}')
     if plan.mix:
-        dest = folder/f'mix.{plan.mix_format}'
+        dest = folder/f'mix_{suffix}.{plan.mix_format}'
         try:
             report('同期したMix音声を生成中…')
             mix(plan.tracks,dest)
@@ -323,7 +337,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             issue(f'Mix音声の生成失敗: {exc}')
         save_manifest()
     if plan.transcript:
-        track_folder=folder/'tracks'
+        track_folder=folder/f'tracks_{suffix}'
         track_folder.mkdir()
         for index,track in enumerate(plan.tracks):
             if cancelled or (cancel is not None and cancel.is_set()):
@@ -366,7 +380,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             for fmt in ('txt','csv'):
                 if plan.transcript_mode not in (fmt,'both'):
                     continue
-                dest=folder/f'{stem}.{fmt}'
+                dest=folder/f'{stem}_{suffix}.{fmt}'
                 try:
                     data=(render_text(rows,blank_lines=plan.blank_lines,header=message,tracks=plan.tracks)
                           if fmt=='txt' else render_csv(rows,model=model,asr=asr,device=device,when=when))

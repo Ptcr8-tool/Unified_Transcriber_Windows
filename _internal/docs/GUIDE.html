@@ -110,7 +110,7 @@ figure{margin:24px 0 30px}.shot{position:relative;border:1px solid var(--line);b
 
   <section class="section" id="merge">
     <div class="section-title"><span class="step-no">07</span><h2>ファイルを結合・変換する</h2></div>
-    <div class="callout"><h3>パラレル音声の文字起こし・Mix（v1.0.5以降）</h3><p>「ツール → パラレル音声の文字起こし・ミックス…」でCraigなどの話者別音声フォルダーを選択します。先頭番号を除く話者名、開始オフセット（通常0秒）、TXT/CSV、Mix形式を指定できます。各音声を話者分離なしで認識し、重複発話を保持した時系列Mergeと、最長音声までの同期Mixを生成します。結果は新しいフォルダーへ保存し、失敗時も元音声・生成済み結果は保持します。既存Mixは入力フォルダーから除いてください。</p></div>
+    <div class="callout"><h3>パラレル音声の文字起こし・Mix（v1.0.5以降）</h3><p>「ツール → パラレル音声の文字起こし・ミックス…」でCraigなどの話者別音声フォルダーを選択します。先頭番号を除く話者名、開始オフセット（通常0秒）、TXT/CSV、Mix形式を指定できます。各音声を話者分離なしで認識し、重複発話を保持した時系列Mergeと、最長音声までの同期Mixを生成します。結果は新しいフォルダーへ保存し、失敗時も元音声・生成済み結果は保持します。開発版では直下の出力名に入力フォルダー名を付与し、通常の発話分割を80文字・10秒の目安に緩和します（明示的な字幕設定を優先）。既存Mixは入力フォルダーから除いてください。</p></div>
     <p class="path">「ツール → 結合・音声の抽出」／「ツール → 変換・話者名」</p>
     <ol class="steps"><li><strong>結合する種類を選び、ファイルを追加</strong><p>TXT結合、CSV結合、音声結合から選びます。音声結合には動画も入力でき、音声だけを取り出して結合できます。</p></li><li><strong>順番・保存先・名前を確認する</strong><p>「↑ 上へ」「↓ 下へ」で並べ替えます。手動の順番を保つときは「手動順・追加順」を選びます。</p></li><li><strong>必要なら元ファイルの退避をONにし、結合を開始</strong><p>「結合成功後、元ファイルを各フォルダーの _old に移動」は初期OFFです。ONの場合、結合結果を保存できた後に元ファイルを退避します。</p></li></ol>
     <figure><div class="shot"><img src="images/guide-merge.png" width="1120" height="900" alt="TXT結合。結合順、保存フォルダー、ファイル名、元ファイルを_oldへ移すトグルを選べる。" loading="lazy"></div><figcaption class="caption">元ファイルを退避するトグルをONにした表示例。実際の初期値はOFFです。<a href="images/guide-merge.png">画像を大きく開く</a></figcaption></figure>

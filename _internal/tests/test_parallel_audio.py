@@ -18,9 +18,9 @@ import wave
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from core import Config
 from parallel_audio import (Track, ParallelPlan, scan_tracks, parse_offset, read_track,
-    chronological, render_text, render_csv, execute_parallel, mix_audio)
+    chronological, render_text, render_csv, execute_parallel, mix_audio, source_name_suffix)
 from parallel_job import build_asr_command
-from engines.parallel_track_support import TrackItem, render_single_track, pcm_is_silent
+from engines.parallel_track_support import TrackItem, render_single_track, pcm_is_silent, DEFAULT_MAX_CHARS, DEFAULT_MAX_SECONDS
 from engines import parallel_asr
 from transcript_tools import transcript_rows
 
@@ -94,9 +94,18 @@ class ParallelTests(unittest.TestCase):
         result=execute_parallel(plan,transcribe=recognize,mix=mix)
         self.assertEqual(result.status,'完了')
         self.assertEqual([u.speaker for u in result.rows],['peco_25','参加者 A'])
-        for name in ('merged.txt','merged.csv','mix.m4a'):self.assertTrue((result.folder/name).is_file())
-        info=json.loads((result.folder/'tracks.json').read_text(encoding='utf-8'))
+        for name in ('merged_craig-123-para.txt','merged_craig-123-para.csv','mix_craig-123-para.m4a'):self.assertTrue((result.folder/name).is_file())
+        info=json.loads((result.folder/'tracks_craig-123-para.json').read_text(encoding='utf-8'))
         self.assertEqual(info['tracks'][2]['status'],'no_speech')
+        self.assertEqual(info['source_name'],self.source.name)
+        self.assertEqual(info['output_name_suffix'],self.source.name)
+        self.assertEqual({p.name for p in result.folder.iterdir()},
+            {'merged_craig-123-para.txt','merged_craig-123-para.csv',
+             'mix_craig-123-para.m4a','tracks_craig-123-para.json','tracks_craig-123-para'})
+        self.assertTrue(all((result.folder/p).is_file() for p in info['outputs']))
+        self.assertEqual(info['tracks'][0]['transcript'],
+            'tracks_craig-123-para/001-参加者 A.txt')
+        self.assertTrue(all((result.folder/t['transcript']).is_file() for t in info['tracks']))
         self.assertEqual(info['transcript_status'],'complete')
         self.assertEqual(info['mix_status'],'complete')
         self.assertTrue(all(p.read_bytes()==data for p,data in original.items()))
@@ -109,11 +118,11 @@ class ParallelTests(unittest.TestCase):
         result=execute_parallel(self.plan(mix=True),transcribe=recognize,
             mix=lambda tracks,path:path.write_bytes(b'mix'))
         self.assertEqual(result.status,'一部完了')
-        self.assertFalse((result.folder/'merged.txt').exists())
-        for name in ('merged_partial.txt','merged_partial.csv','mix.m4a'):
+        self.assertFalse((result.folder/'merged_craig-123-para.txt').exists())
+        for name in ('merged_partial_craig-123-para.txt','merged_partial_craig-123-para.csv','mix_craig-123-para.m4a'):
             self.assertTrue((result.folder/name).exists())
         self.assertEqual(len(result.rows),2)
-        self.assertEqual(json.loads((result.folder/'tracks.json').read_text(encoding='utf-8'))['tracks'][1]['status'],'failed')
+        self.assertEqual(json.loads((result.folder/'tracks_craig-123-para.json').read_text(encoding='utf-8'))['tracks'][1]['status'],'failed')
 
     def test_cancellation_keeps_successful_tracks_and_marks_partial(self):
         cancel=threading.Event()
@@ -123,19 +132,19 @@ class ParallelTests(unittest.TestCase):
         result=execute_parallel(self.plan(),transcribe=recognize,cancel=cancel)
         self.assertEqual(result.status,'中止')
         self.assertEqual(len(result.rows),1)
-        self.assertFalse((result.folder/'merged.txt').exists())
-        self.assertTrue((result.folder/'merged_partial.txt').exists())
+        self.assertFalse((result.folder/'merged_craig-123-para.txt').exists())
+        self.assertTrue((result.folder/'merged_partial_craig-123-para.txt').exists())
 
     def test_mix_only_no_asr_and_all_silent_csv_has_header(self):
         result=execute_parallel(self.plan(transcript=False,mix=True),
                                mix=lambda tracks,path:path.write_bytes(b'mix'))
         self.assertEqual(result.status,'完了')
-        self.assertFalse((result.folder/'tracks').exists())
-        self.assertFalse((result.folder/'merged.txt').exists())
+        self.assertFalse((result.folder/'tracks_craig-123-para').exists())
+        self.assertFalse((result.folder/'merged_craig-123-para.txt').exists())
         result=execute_parallel(self.plan(),transcribe=lambda track,path,i,n:path.write_text(''))
         self.assertEqual(result.status,'完了')
         self.assertEqual(result.rows,())
-        content=(result.folder/'merged.csv').read_text(encoding='utf-8-sig')
+        content=(result.folder/'merged_craig-123-para.csv').read_text(encoding='utf-8-sig')
         self.assertTrue(content.startswith('timestamp,speaker,text,source_file'))
         self.assertEqual(list(csv.DictReader(io.StringIO(content))),[])
 
@@ -145,8 +154,8 @@ class ParallelTests(unittest.TestCase):
             transcribe=lambda track,path,i,n:path.write_text('[00:00:00] SPEAKER_00: ok\n'),
             mix=fail_mix)
         self.assertEqual(result.status,'一部完了')
-        self.assertTrue((result.folder/'merged.txt').is_file())
-        self.assertFalse((result.folder/'mix.m4a').exists())
+        self.assertTrue((result.folder/'merged_craig-123-para.txt').is_file())
+        self.assertFalse((result.folder/'mix_craig-123-para.m4a').exists())
 
     def test_command_uses_current_model_and_no_diarization_flags(self):
         for profile in ('openai-res','faster-res','faster-pya','qwen-res','qwen-pya'):
@@ -159,6 +168,38 @@ class ParallelTests(unittest.TestCase):
                 self.assertNotIn('--diarization-unit',cmd)
                 if profile.startswith('qwen'):
                     self.assertEqual(cmd[cmd.index('--aligner')+1],cfg.qwen_aligner)
+
+    def test_source_suffix_preserves_unicode_and_disambiguates_long_names(self):
+        self.assertEqual(source_name_suffix(self.root/'会議 音声'),'会議 音声')
+        first=source_name_suffix(self.root/('long-'+'a'*100+'x'))
+        second=source_name_suffix(self.root/('long-'+'a'*100+'y'))
+        self.assertLessEqual(len(first),80)
+        self.assertNotEqual(first,second)
+        self.assertEqual(first,source_name_suffix(self.root/('long-'+'a'*100+'x')))
+
+    def test_default_grouping_relaxes_fragmentation_but_preserves_caption_settings(self):
+        # Closely spaced words in an eight-second statement should remain together
+        # by default, while an intentional caption-length setting can split it.
+        items=[TrackItem(i*0.5,(i+1)*0.5,'UNKNOWN','あ') for i in range(16)]
+        natural=render_single_track(items)
+        captions=render_single_track(items,max_chars=56,max_seconds=6.0)
+        self.assertEqual(len(natural),1)
+        self.assertEqual(len(captions),2)
+        self.assertEqual(natural[0].split(': ',1)[1],'あ'*16)
+        self.assertEqual(''.join(line.split(': ',1)[1] for line in captions),'あ'*16)
+        cfg=Config()
+        track=Track(self.a,'A')
+        cmd=build_asr_command(track,self.output/'x.txt',cfg,Path(sys.executable),'cpu')
+        self.assertEqual(int(cmd[cmd.index('--max-chars')+1]),DEFAULT_MAX_CHARS)
+        self.assertEqual(float(cmd[cmd.index('--max-seconds')+1]),DEFAULT_MAX_SECONDS)
+        cfg=replace(cfg,caption_split=True,caption_max_chars=32,caption_max_seconds=4.0)
+        cmd=build_asr_command(track,self.output/'x.txt',cfg,Path(sys.executable),'cpu')
+        self.assertEqual(int(cmd[cmd.index('--max-chars')+1]),32)
+        self.assertEqual(float(cmd[cmd.index('--max-seconds')+1]),4.0)
+        # A substantial pause still creates a distinct utterance.
+        separate=render_single_track([TrackItem(0,1,'UNKNOWN','はい'),
+                                       TrackItem(2,3,'UNKNOWN','次の発言')])
+        self.assertEqual(len(separate),2)
 
     def test_single_track_ms_and_silent_pcm(self):
         silence=self.root/'silence.wav';wav(silence,100,0)

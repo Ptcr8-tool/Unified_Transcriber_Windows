@@ -1,0 +1,57 @@
+name: Capture current documentation screens
+on:
+  push:
+    branches: ['docs/current-screens-20261201']
+    paths:
+      - '_internal/tools/create_guide_screens.py'
+      - '.github/workflows/capture-current-screens.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install virtual display, Tk, Pillow and Japanese fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth python3-tk python3-pil fonts-noto-cjk ffmpeg
+      - name: Capture real Tk controls
+        env:
+          PYTHONUTF8: '1'
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/guide-images"
+          timeout 180 xvfb-run -a -s '-screen 0 1920x1800x24' /usr/bin/python3 _internal/tools/create_guide_screens.py --output "$RUNNER_TEMP/guide-images"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          from PIL import Image,ImageStat
+          folder=Path(os.environ['RUNNER_TEMP'])/'guide-images'
+          data=json.loads((folder/'screenshots.json').read_text())
+          expected=set(["main-light.png","main-english.png","menu-light.png","menu-tools.png","menu-tools-full.png","menu-recording.png","menu-support.png","main-dark.png","menu-dark.png","main-compact.png","menu-compact.png","settings.png","settings-model.png","settings-diarization.png","settings-export.png","guide-recording.png","guide-record-only.png","guide-gamebar.png","guide-video-import.png","guide-speakers.png","guide-merge.png","guide-setup.png","guide-parallel.png","guide-parallel-mix-only.png","guide-parallel-dark.png","guide-hints.png","guide-language.png","guide-shortcuts.png","guide-background.png","guide-runtime-limits.png","main-recording-stop.png","main-all-stop.png","guide-install-language.png","guide-install.png","guide-maintenance.png","guide-updates.png","guide-update-available.png","guide-update-progress.png"])
+          actual=set(p.name for p in folder.glob('*.png'))
+          assert actual==expected,(actual,expected)
+          assert data['source_commit']==os.environ['GITHUB_SHA']
+          assert data['app_version']==Path('VERSION').read_text().strip()
+          assert {row['file'] for row in data['images']}==actual
+          for row in data['images']:
+              p=folder/row['file']
+              assert p.is_file() and not p.is_symlink()
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==row['sha256']
+              with Image.open(p) as im:
+                  assert im.size==(row['width'],row['height'])
+                  assert min(im.size)>200 and max(im.size)<=1800
+                  assert max(ImageStat.Stat(im).stddev)>8
+          print('Verified',len(actual),'screenshots')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: current-guide-screens
+          path: ${{ runner.temp }}/guide-images/
+          if-no-files-found: error
+          retention-days: 14

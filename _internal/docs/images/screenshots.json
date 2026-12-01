@@ -1,0 +1,235 @@
+{
+  "app_version": "1.0.6",
+  "source_commit": "a5d16be186a411530fc9abe6114e3efc9e552d71",
+  "display": "Tk / Linux virtual display; synthetic examples, no actual recording or recognition",
+  "images": [
+    {
+      "file": "guide-background.png",
+      "width": 680,
+      "height": 480,
+      "sha256": "5f44a8d9c01375da4ff2a8915b1fe6ef9e2e13f604ae03ab739ca8a52af96cc7"
+    },
+    {
+      "file": "guide-gamebar.png",
+      "width": 820,
+      "height": 1340,
+      "sha256": "5a505e3c4e882601c83d50948483682352b20f519359f3d3457528d622e0458f"
+    },
+    {
+      "file": "guide-hints.png",
+      "width": 880,
+      "height": 690,
+      "sha256": "141ad480b9cff47f1d6b6f86f7b02e3220373c72d542cedc49b10e8e70b3c978"
+    },
+    {
+      "file": "guide-install-language.png",
+      "width": 540,
+      "height": 300,
+      "sha256": "3a703c253d7959159a4a737fa675825d13494617f99d20da58a8a81fdab551f7"
+    },
+    {
+      "file": "guide-install.png",
+      "width": 880,
+      "height": 810,
+      "sha256": "fa4f2afd40a7ed835365948da9db5093ea4eba200619a3b11b4eed151a58b673"
+    },
+    {
+      "file": "guide-language.png",
+      "width": 580,
+      "height": 420,
+      "sha256": "87a93b0ca30b7ad0319be98dff4469305e9dcbc4b853a802037c259c8867efc1"
+    },
+    {
+      "file": "guide-maintenance.png",
+      "width": 880,
+      "height": 810,
+      "sha256": "edcad5777b2d31ebee390143426249b5b072a8eb2a7cb9c412a996e39beaf5da"
+    },
+    {
+      "file": "guide-merge.png",
+      "width": 1120,
+      "height": 900,
+      "sha256": "e7d36f21c1251c9ee0daa9a730ff92de3b6f0aaf57bc8665f532f71885b68b85"
+    },
+    {
+      "file": "guide-parallel-dark.png",
+      "width": 980,
+      "height": 1160,
+      "sha256": "f1dc1976d0934dee4a7d5f62682303af887ad36a8d22ba4cde0af0e824b58f33"
+    },
+    {
+      "file": "guide-parallel-mix-only.png",
+      "width": 980,
+      "height": 1160,
+      "sha256": "8c9145f9b899ea0d9bd7d13ab07ec961cfd62b1eeefbd1b36b12b341924f7d93"
+    },
+    {
+      "file": "guide-parallel.png",
+      "width": 980,
+      "height": 1160,
+      "sha256": "78b4947e4481490c6dc7b61115b8860bc5e4ed29640b1a5956b9df1c67f2b0ba"
+    },
+    {
+      "file": "guide-record-only.png",
+      "width": 820,
+      "height": 1300,
+      "sha256": "fd204a2424d5584bba76ac5e1453939e5f8c524bf4ac9dbf8361810522770b31"
+    },
+    {
+      "file": "guide-recording.png",
+      "width": 820,
+      "height": 1300,
+      "sha256": "6d6e6ed4a5af85588dd4a7430c10f8d2d57a4bfb79a1b554b73cdfd68f243804"
+    },
+    {
+      "file": "guide-runtime-limits.png",
+      "width": 720,
+      "height": 650,
+      "sha256": "8c4eeeaffa54f62e10674889eb83e901e92450b029a1376ea9856bcadcd2c92c"
+    },
+    {
+      "file": "guide-setup.png",
+      "width": 860,
+      "height": 760,
+      "sha256": "d2a5f2e32e117a46f2a5a8988cbaaff0444927f8d232193d226a6d71611c5e7b"
+    },
+    {
+      "file": "guide-shortcuts.png",
+      "width": 740,
+      "height": 430,
+      "sha256": "c3a1d56a623810aa5f2ecb6b0179fc885807642ea9af8078698c09a0fe51363b"
+    },
+    {
+      "file": "guide-speakers.png",
+      "width": 860,
+      "height": 780,
+      "sha256": "c2ddcdd70d9b2e8967fcb0cdf56635953dcad8a9cfdf03417ffe026545c026cd"
+    },
+    {
+      "file": "guide-update-available.png",
+      "width": 680,
+      "height": 440,
+      "sha256": "0d57e5a0970d18089c156c9ba84f36a7f8cfe741141f222e194720e30dfd5fd7"
+    },
+    {
+      "file": "guide-update-progress.png",
+      "width": 650,
+      "height": 420,
+      "sha256": "340044f129f7830b48cfbe0b3ff52b3bf392bb74d04502f2c3548fcc4c66be46"
+    },
+    {
+      "file": "guide-updates.png",
+      "width": 720,
+      "height": 550,
+      "sha256": "f491eaf8508211ebf9163ba405f36817f289cb4a5ce060fb5a77c8dcf03db03d"
+    },
+    {
+      "file": "guide-video-import.png",
+      "width": 860,
+      "height": 1000,
+      "sha256": "212654cbdee4a00b5d448b34f4b24bf34308065d88c761757eeadf71789eb5ca"
+    },
+    {
+      "file": "main-all-stop.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "fdbbb8b9015d511ab23fc147652dfef17c337bb4231b29912107249755bbd139"
+    },
+    {
+      "file": "main-compact.png",
+      "width": 900,
+      "height": 640,
+      "sha256": "a175e046b377fce851cb0a18c68516bb71703e6201a4a6f9669a73a390f3a77e"
+    },
+    {
+      "file": "main-dark.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "52f3cd8108ebcae1817cd1b076b14bd01537c00f76bbd2f83e2f228bf9a2fdf3"
+    },
+    {
+      "file": "main-english.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "5a306a873b733306089c6e633426a6fa27794851168acd6950f55cfe57aa9cc0"
+    },
+    {
+      "file": "main-light.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "483d49ba1422902ef8e689aee7d9cb986fbed8f2eba9c0baa1798b2ba4ca4fe2"
+    },
+    {
+      "file": "main-recording-stop.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "3a43778b5353f23cf45213260f9d62c057a73ddab3c157f476b38c7fab118b17"
+    },
+    {
+      "file": "menu-compact.png",
+      "width": 900,
+      "height": 640,
+      "sha256": "823a39c4cd3fc66448faef215b3ab77fd37dfb4309b48f8aef9393b0a8830f8d"
+    },
+    {
+      "file": "menu-dark.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "d4cbe31099a6db120e23a5bfec2a9458b42fd3d292ef874614e94ea042e64bdb"
+    },
+    {
+      "file": "menu-light.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "341037fcb07376ff3451a86053651b1fe69a9b5dc86cabec73bdfe0c04f5a062"
+    },
+    {
+      "file": "menu-recording.png",
+      "width": 625,
+      "height": 564,
+      "sha256": "a5042cfc59892ed6d080a23ca64ff8eccae3d947ad092a242b32fbc83cef0012"
+    },
+    {
+      "file": "menu-support.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "8fdd72d6cf9cb85df7c5a45c7102cc6230b15f3398b7511da5368eae01f60db9"
+    },
+    {
+      "file": "menu-tools-full.png",
+      "width": 1180,
+      "height": 900,
+      "sha256": "87441f5228c0dda617d3f52fe793485b7b9335a1438f1072826949697de71a6f"
+    },
+    {
+      "file": "menu-tools.png",
+      "width": 625,
+      "height": 640,
+      "sha256": "b39b50d4168bb4e9e42304d071cd6b83305a5b6dacfbdb953626809cebb7d10a"
+    },
+    {
+      "file": "settings-diarization.png",
+      "width": 850,
+      "height": 780,
+      "sha256": "ce9354c8b74959eae49be97843ade27e8459afbba7c32239bd112121c4818058"
+    },
+    {
+      "file": "settings-export.png",
+      "width": 680,
+      "height": 440,
+      "sha256": "8567db7e8020033efb539d7c921bfef2891466241cb195cc58b599c8541aa523"
+    },
+    {
+      "file": "settings-model.png",
+      "width": 850,
+      "height": 780,
+      "sha256": "75ad826990ca2d91407c0d5db03ece9a38206b09658e1d4dc3fbfaa3ad0d36b1"
+    },
+    {
+      "file": "settings.png",
+      "width": 850,
+      "height": 780,
+      "sha256": "5c1051c91febb8613034c410e543777e08d7249141c093431e360781ff45c6aa"
+    }
+  ]
+}

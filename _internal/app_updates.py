@@ -222,7 +222,8 @@ def _public_proxies(url: str) -> dict[str, str]:
             raise UpdateUnavailable('認証情報を含むプロキシURLには対応していません。'
                                     '認証なしのHTTPプロキシ、または手動更新をご利用ください。')
         if (parts.scheme != 'http' or not parts.hostname or parts.path not in ('','/') or
-                parts.query or parts.fragment or parts.port == 0):
+                parts.query or parts.fragment or parts.port == 0 or
+                not re.fullmatch(r'(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?', parts.netloc)):
             raise ValueError('Unsupported proxy')
         # Preserve only a validated, anonymous HTTP endpoint. Do not copy
         # arbitrary environment variables or enable HTTP destination URLs.
@@ -232,12 +233,24 @@ def _public_proxies(url: str) -> dict[str, str]:
                                 'HTTPプロキシ設定をご確認ください。手動更新も可能です。') from None
 
 
+class _AnonymousSystemProxy(ProxyHandler):
+    """Resolve the anonymous proxy separately on every allowed HTTPS hop."""
+
+    def __init__(self):
+        # Do not let the base class install handlers for unvalidated proxies.
+        super().__init__({})
+
+    def https_open(self, request):
+        proxies = _public_proxies(request.full_url)
+        self.parent._update_connection = '設定済みプロキシ' if proxies else '直接接続'
+        if proxies:
+            return self.proxy_open(request, proxies['https'], 'https')
+        return None
+
+
 def _opener(url: str, *, asset: bool):
-    proxies = _public_proxies(url)
-    transport = build_opener(ProxyHandler(proxies), HTTPSHandler(context=ssl.create_default_context()),
-                             _SafeRedirects(url, asset=asset))
-    transport._update_connection = '設定済みプロキシ' if proxies else '直接接続'
-    return transport
+    return build_opener(_AnonymousSystemProxy(), HTTPSHandler(context=ssl.create_default_context()),
+                        _SafeRedirects(url, asset=asset))
 
 
 def _read_response(url: str, limit: int, *, asset: bool, opener=None,
@@ -253,24 +266,21 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
         'X-GitHub-Api-Version': '2022-11-28',
     })
     stage = _request_stage(url)
-    route = ''
+    transport = opener
+    def route_label():
+        mode = getattr(transport, '_update_connection', '')
+        return f' / {mode}' if mode in ('設定済みプロキシ', '直接接続') else ''
     if cancelled is not None and cancelled():
         raise UpdateCancelled('更新のダウンロードをキャンセルしました。')
     started = time.monotonic()
     deadline = TRANSFER_TIMEOUT if asset and limit > BUNDLE_LIMIT else METADATA_TRANSFER_TIMEOUT
     socket_timeout = ASSET_REQUEST_TIMEOUT if asset else REQUEST_TIMEOUT
     try:
-        try:
-            transport = opener or _opener(url, asset=asset)
-        except UpdateUnavailable as exc:
-            raise UpdateUnavailable(f'【{stage}】{exc}') from None
-        mode = getattr(transport, '_update_connection', '')
-        if mode in ('設定済みプロキシ', '直接接続'):
-            route = f' / {mode}'
+        transport = opener or _opener(url, asset=asset)
         with transport.open(request, timeout=socket_timeout) as response:
             status = getattr(response, 'status', 200)
             if status != 200:
-                raise UpdateUnavailable(f'【{stage}{route}】更新情報を取得できませんでした。')
+                raise UpdateUnavailable(f'【{stage}{route_label()}】更新情報を取得できませんでした。')
             if response.headers.get('Content-Encoding', 'identity').lower() not in ('', 'identity'):
                 raise UpdateSecurityError('圧縮された更新レスポンスを拒否しました。')
             final_url = response.geturl()
@@ -294,7 +304,7 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
                     if cancelled is not None and cancelled():
                         raise UpdateCancelled('更新のダウンロードをキャンセルしました。')
                     if time.monotonic() - started > deadline:
-                        raise UpdateError(f'【{stage}{route}】更新ファイルの受信が時間内に完了しませんでした。'
+                        raise UpdateError(f'【{stage}{route_label()}】更新ファイルの受信が時間内に完了しませんでした。'
                                           ' リリースページからの手動更新も可能です。')
                     chunk = response.read(min(READ_CHUNK_BYTES, limit - total + 1))
                     if not chunk:
@@ -317,14 +327,19 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
                 if output:
                     output.close()
             return b''.join(chunks)
+    except UpdateUnavailable as exc:
+        # Includes invalid or authenticated proxy configuration on a CDN hop.
+        if str(exc).startswith('【'):
+            raise
+        raise UpdateUnavailable(f'【{stage}{route_label()}】{exc}') from None
     except HTTPError as exc:
         if exc.code == 404:
-            raise UpdateUnavailable(f'【{stage}{route}】公開された更新情報がありません。'
+            raise UpdateUnavailable(f'【{stage}{route_label()}】公開された更新情報がありません。'
                                     '現在は非公開、または未公開の可能性があります。') from exc
         if exc.code == 407:
-            raise UpdateUnavailable(f'【{stage}{route}】プロキシ認証が必要です。'
+            raise UpdateUnavailable(f'【{stage}{route_label()}】プロキシ認証が必要です。'
                                     '本アプリはプロキシ認証に未対応です。手動更新をご利用ください。') from exc
-        raise UpdateUnavailable(f'【{stage}{route}】GitHubから更新情報を取得できませんでした（HTTP {exc.code}）。'
+        raise UpdateUnavailable(f'【{stage}{route_label()}】GitHubから更新情報を取得できませんでした（HTTP {exc.code}）。'
                                 '時間をおいて再試行してください。') from exc
     except (URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, 'reason', exc)
@@ -338,7 +353,7 @@ def _read_response(url: str, limit: int, *, asset: bool, opener=None,
             # Remote/proxy exception text can contain credentials or private
             # URLs. Record the category, never its arbitrary message.
             detail = 'ネットワークの接続・プロキシ設定を確認してください。'
-        raise UpdateUnavailable(f'【{stage}{route}】更新サーバーに接続できませんでした。'+detail+
+        raise UpdateUnavailable(f'【{stage}{route_label()}】更新サーバーに接続できませんでした。'+detail+
             ' GitHubのリリースから手動で更新できます。') from exc
 
 

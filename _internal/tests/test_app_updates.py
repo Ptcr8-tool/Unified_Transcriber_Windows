@@ -179,11 +179,13 @@ class SystemProxyTests(unittest.TestCase):
                 self.assertEqual(updates._public_proxies(updates.RELEASE_API),
                                  {'https':'http://proxy.example:8080'})
                 bypass.assert_called_once_with('api.github.com')
-                with patch.object(updates, 'build_opener') as build:
-                    handler = updates._opener(updates.RELEASE_API, asset=False)
-                    proxy = build.call_args.args[0]
-                    self.assertEqual(proxy.proxies, {'https':'http://proxy.example:8080'})
-                    self.assertEqual(handler._update_connection, '設定済みプロキシ')
+                handler = updates._AnonymousSystemProxy()
+                handler.add_parent(Mock())
+                with patch.object(handler, 'proxy_open', return_value=None) as connect:
+                    request = Request(updates.RELEASE_API)
+                    handler.https_open(request)
+                    connect.assert_called_once_with(request, 'http://proxy.example:8080', 'https')
+                    self.assertEqual(handler.parent._update_connection, '設定済みプロキシ')
             with patch.object(updates, 'getproxies', return_value=proxies), \
                  patch.object(updates, 'proxy_bypass', return_value=True):
                 self.assertEqual(updates._public_proxies(updates.RELEASE_API), {})
@@ -198,13 +200,30 @@ class SystemProxyTests(unittest.TestCase):
                       'http://proxy.example\nmalicious'):
             with self.subTest(value=value), patch.object(updates, 'getproxies', return_value={'https':value}), \
                  patch.object(updates, 'proxy_bypass', return_value=False), \
-                 patch.object(updates, 'build_opener') as build, \
+                 patch.object(updates._AnonymousSystemProxy, 'proxy_open') as connect, \
                  self.assertRaises(updates.UpdateUnavailable) as error:
                 updates.check_latest('2.0.0')
-            build.assert_not_called()
+            connect.assert_not_called()
             self.assertIn('更新情報の確認', str(error.exception))
             self.assertNotIn('secret', str(error.exception))
             self.assertNotIn('proxy.example', str(error.exception))
+
+    def test_cdn_redirect_respects_its_own_proxy_bypass(self):
+        url = release()['assets'][0]['browser_download_url']
+        cdn = 'https://release-assets.githubusercontent.com/asset?sig=example'
+        redirect = updates._SafeRedirects(url, asset=True).redirect_request(
+            Request(url), None, 302, '', {}, cdn)
+        handler = updates._AnonymousSystemProxy()
+        handler.add_parent(Mock())
+        with patch.object(updates, 'getproxies', return_value={'https':'http://proxy.example:8080'}), \
+             patch.object(updates, 'proxy_bypass', side_effect=lambda host: host=='github.com'), \
+             patch.object(handler, 'proxy_open') as connect:
+            self.assertIsNone(handler.https_open(Request(url)))
+            self.assertEqual(handler.parent._update_connection, '直接接続')
+            handler.https_open(redirect)
+            connect.assert_called_once_with(redirect, 'http://proxy.example:8080', 'https')
+            self.assertEqual(handler.parent._update_connection, '設定済みプロキシ')
+            self.assertNotIn('Authorization', dict(redirect.header_items()))
 
     def test_timeout_names_failed_stage_and_does_not_leak_proxy_or_signed_url(self):
         items = [(updates.RELEASE_API,False,'更新情報の確認'),

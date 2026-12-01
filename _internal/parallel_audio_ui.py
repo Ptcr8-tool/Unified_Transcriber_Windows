@@ -41,6 +41,10 @@ class ParallelAudioDialog:
         self.channel_tracks=()
         self.channel_labels={}
         self.channel_modes=[]
+        self.echo_reduce=tk.BooleanVar(self.win,False)
+        self.check_duplicates=tk.BooleanVar(self.win,False)
+        self.echo_reference=tk.StringVar(self.win,'')
+        self.echo_target=tk.StringVar(self.win,'')
         self.mode_options={self.tr('名前固定','Fixed speaker'):'fixed',
                            self.tr('話者分離','Diarize'):'diarize',
                            self.tr('除外','Exclude'):'exclude'}
@@ -78,10 +82,31 @@ class ParallelAudioDialog:
             ttk.Label(self.track_table,text=label,style='Small.TLabel').grid(row=0,column=col,sticky='w',padx=4,pady=4)
         self.mode_header=ttk.Label(self.track_table,text=self.tr('認識方法','Recognition'),style='Small.TLabel')
         self.channel_hint=ttk.Label(body,text=self.tr(
-            'L/RプリセットはLをPC音・話者分離、Rをマイク・固定話者とします。普通のステレオを誤認しないよう内容を確認してください。PC音がマイクへ回り込むと同じ発話が重複する場合があります。エコー除去は行いません。',
-            'L/R preset: left PC playback (diarize), right mic (fixed speaker). Confirm the actual channel assignment. PC audio leaking into the mic may be duplicated; echo cancellation is not applied.'),
+            'L/RプリセットはLをPC音・話者分離、Rをマイク・固定話者とします。普通のステレオを誤認しないよう内容を確認してください。PC音がマイクへ回り込む場合は、下の回り込み対策を利用できます。',
+            'L/R preset: left PC playback (diarize), right mic (fixed speaker). Confirm the actual channel assignment. If PC playback leaks into the microphone, use the optional echo reduction below.'),
             wraplength=850)
         self.channel_hint.pack_forget()
+        self.echo_panel=ttk.LabelFrame(body,text=self.tr('PC音の回り込み対策（任意）','Reference echo reduction (optional)'),padding=10)
+        self.echo_check=ttk.Checkbutton(self.echo_panel,
+            text=self.tr('認識前にマイクへの回り込みを低減し、処理済みWAVを保存','Reduce reference leakage before ASR and save processed WAV'),
+            variable=self.echo_reduce,command=self.sync_options)
+        self.echo_check.grid(row=0,column=0,columnspan=2,sticky='w',pady=3)
+        self.review_check=ttk.Checkbutton(self.echo_panel,
+            text=self.tr('認識後に重複候補CSVを保存（発話は削除しない）','Save possible duplicate utterances (never delete text)'),
+            variable=self.check_duplicates,command=self.sync_options)
+        self.review_check.grid(row=1,column=0,columnspan=2,sticky='w',pady=3)
+        ttk.Label(self.echo_panel,text=self.tr('参照音（PC等）','Reference (PC audio)')).grid(row=2,column=0,sticky='w',pady=4)
+        self.echo_ref_combo=ttk.Combobox(self.echo_panel,textvariable=self.echo_reference,state='readonly',width=35)
+        self.echo_ref_combo.grid(row=2,column=1,sticky='ew',padx=8)
+        self.echo_ref_combo.bind('<<ComboboxSelected>>',lambda _e:self.sync_options())
+        ttk.Label(self.echo_panel,text=self.tr('低減対象（固定話者マイク）','Target (fixed speaker microphone)')).grid(row=3,column=0,sticky='w',pady=4)
+        self.echo_target_combo=ttk.Combobox(self.echo_panel,textvariable=self.echo_target,state='readonly',width=35)
+        self.echo_target_combo.grid(row=3,column=1,sticky='ew',padx=8)
+        self.echo_panel.columnconfigure(1,weight=1)
+        ttk.Label(self.echo_panel,text=self.tr(
+            '実験的なオフライン処理です。参照音と共通する遅延・反響を推定し、相関の弱い区間は処理しません。本人の声への影響や残留エコーは試聴で確認してください。元音声・通常Mixは変更しません。両方のチャンネルを認識対象にしてください。',
+            'Experimental offline processing. Low-confidence blocks are retained; verify the result by listening. Originals and normal mix are unchanged. Keep both channels selected for transcription.'),
+            wraplength=820).grid(row=4,column=0,columnspan=2,sticky='w',pady=(6,0))
         self.render_tracks(())
         self.path_row(body,self.tr('出力先（新しい結果フォルダーを作成）','Output root (a new result folder is created)'),
                       self.output,self.browse_output)
@@ -146,6 +171,11 @@ class ParallelAudioDialog:
         self.source_file=None
         self.channel_labels={}
         self.channel_hint.pack_forget()
+        self.echo_panel.pack_forget()
+        self.echo_reduce.set(False)
+        self.check_duplicates.set(False)
+        self.echo_reference.set('')
+        self.echo_target.set('')
         self.make_mix.set(True)
         self.source.set(str(folder))
         if self.app.config.output_same_as_input:
@@ -194,7 +224,13 @@ class ParallelAudioDialog:
         # Individual-file imports are explicit; do not assume every stereo
         # file really contains a PC/mic split. All choices remain editable.
         self.channel_hint.pack(after=self.track_table,anchor='w',pady=(6,4))
+        self.echo_panel.pack(after=self.channel_hint,fill='x',pady=(4,8))
+        self.echo_reduce.set(False)
+        self.check_duplicates.set(False)
+        self.echo_reference.set('')
+        self.echo_target.set('')
         self.render_tracks(tuple(tracks))
+        self.check_duplicates.set(stereo)
         self.make_mix.set(False)
         self.sync_options()
         return True
@@ -253,7 +289,34 @@ class ParallelAudioDialog:
         chosen=filedialog.askdirectory(parent=self.win,initialdir=self.output.get() or str(Path.home()))
         if chosen:self.output.set(chosen)
 
+    def sync_echo_options(self):
+        if self.source_file is None:
+            return
+        selected=[(self.channel_labels[(t.stream,t.channel)],self.mode_options.get(mode.get()))
+                  for t,mode in zip(self.channel_tracks,self.channel_modes)
+                  if self.mode_options.get(mode.get())!='exclude']
+        fixed=[label for label,mode in selected if mode=='fixed']
+        references=[label for label,_ in selected if any(target!=label for target in fixed)]
+        if self.echo_reference.get() not in references:
+            if self.echo_reference.get():
+                self.echo_reduce.set(False);self.check_duplicates.set(False)
+            self.echo_reference.set(references[0] if references else '')
+        targets=[label for label in fixed if label!=self.echo_reference.get()]
+        if self.echo_target.get() not in targets:
+            if self.echo_target.get():
+                self.echo_reduce.set(False);self.check_duplicates.set(False)
+            self.echo_target.set(targets[0] if targets else '')
+        valid=bool(references and targets)
+        if not valid:
+            self.echo_reduce.set(False);self.check_duplicates.set(False)
+        enabled=valid and self.make_text.get()
+        self.echo_check.configure(state='normal' if enabled else 'disabled')
+        self.review_check.configure(state='normal' if enabled else 'disabled')
+        self.echo_ref_combo.configure(values=references,state='readonly' if enabled else 'disabled')
+        self.echo_target_combo.configure(values=targets,state='readonly' if enabled else 'disabled')
+
     def sync_options(self):
+        self.sync_echo_options()
         self.text_combo.configure(state='readonly' if self.make_text.get() else 'disabled')
         for combo in self.mix_controls:
             combo.configure(state='readonly' if self.make_mix.get() else 'disabled')
@@ -270,12 +333,20 @@ class ParallelAudioDialog:
                          diarize=self.mode_options[mode.get()]=='diarize')
                          for (_,speaker,offset),track,mode in zip(self.entries,self.channel_tracks,self.channel_modes)
                          if self.mode_options[mode.get()]!='exclude')
+        reduce=bool(self.source_file is not None and self.make_text.get() and self.echo_reduce.get())
+        review=bool(self.source_file is not None and self.make_text.get() and self.check_duplicates.get())
+        reference=target=None
+        if reduce or review:
+            by_label={label:key for key,label in self.channel_labels.items()}
+            reference=by_label.get(self.echo_reference.get())
+            target=by_label.get(self.echo_target.get())
         plan=ParallelPlan(self.folder,Path(self.output.get().strip()).expanduser(),tracks,
             transcript=self.make_text.get(),mix=self.make_mix.get(),
             transcript_mode={'TXT':'txt','CSV':'csv','TXT + CSV':'both'}[self.text_format.get()],
             mix_format=self.mix_format.get(),bitrate=self.bitrate.get(),
             channels=int(self.channels.get()),sample_rate=int(self.sample_rate.get()),
-            blank_lines=self.app.config.txt_blank_lines,source_file=self.source_file)
+            blank_lines=self.app.config.txt_blank_lines,source_file=self.source_file,
+            echo_reference=reference,echo_target=target,echo_reduce=reduce,check_duplicates=review)
         plan.validate()
         return plan
 

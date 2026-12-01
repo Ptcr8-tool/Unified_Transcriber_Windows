@@ -78,6 +78,9 @@ class ChannelTests(unittest.TestCase):
                 cmd=build_asr_command(Track(path,'PC',diarize=diarize),
                     self.root/'result.txt',cfg,Path(sys.executable),'cpu')
                 self.assertEqual('--timestamp-ms' in cmd,diarize)
+                if diarize:
+                    self.assertEqual(cmd[cmd.index('--caption-max-chars')+1],'80')
+                    self.assertEqual(float(cmd[cmd.index('--caption-max-seconds')+1]),10.)
                 self.assertEqual(any(x.endswith('parallel_asr.py') for x in cmd),not diarize)
         for engine in (openai_resemblyzer,segment_resemblyzer,pyannote_backend):
             legacy = '00:00:01' if engine is openai_resemblyzer else '0:00:01'

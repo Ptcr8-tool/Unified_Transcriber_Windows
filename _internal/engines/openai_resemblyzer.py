@@ -297,9 +297,9 @@ def create_transcript(media_path: Path, model_size: str, language: str,
         segments = result.get("segments", [])
         if single_track:
             try:
-                from .parallel_track_support import render_single_track
+                from .parallel_track_support import render_single_track, DEFAULT_MAX_CHARS, DEFAULT_MAX_SECONDS
             except ImportError:
-                from parallel_track_support import render_single_track
+                from parallel_track_support import render_single_track, DEFAULT_MAX_CHARS, DEFAULT_MAX_SECONDS
             items = []
             for segment in segments:
                 words = [w for w in (segment.get('words') or ())
@@ -316,8 +316,8 @@ def create_transcript(media_path: Path, model_size: str, language: str,
                 else:
                     items.append(TranscriptEntry(float(segment['start']),float(segment['end']),
                                                  'SPEAKER_00',segment.get('text','')))
-            return render_single_track(items, max_chars=caption_max_chars or 56,
-                                       max_seconds=caption_max_seconds if caption_max_chars else 6.0)
+            return render_single_track(items, max_chars=caption_max_chars or DEFAULT_MAX_CHARS,
+                                       max_seconds=caption_max_seconds if caption_max_chars else DEFAULT_MAX_SECONDS)
         if not segments:
             raise RuntimeError("音声から文字起こし結果を取得できませんでした。")
 

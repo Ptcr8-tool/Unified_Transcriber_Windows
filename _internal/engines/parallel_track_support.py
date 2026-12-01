@@ -30,7 +30,11 @@ def pcm_is_silent(path: Path) -> bool:
             if block.strip(b'\x00'):
                 return False
 
-def render_single_track(items, *, group=True, max_chars=56, max_seconds=6.0,
+DEFAULT_MAX_CHARS = 80
+DEFAULT_MAX_SECONDS = 10.0
+
+
+def render_single_track(items, *, group=True, max_chars=DEFAULT_MAX_CHARS, max_seconds=DEFAULT_MAX_SECONDS,
                         max_gap=0.55) -> list[str]:
     """Group nearby real timed words, but never invent timing for long segments."""
     ordered = []

@@ -10,7 +10,7 @@ import traceback
 
 from core import BASE, CODE_DIR, BY_ID, env_python, redact
 from engine_progress import EngineUpdate, parse_engine_line
-from engines.parallel_track_support import timestamp_ms
+from engines.parallel_track_support import timestamp_ms, DEFAULT_MAX_CHARS, DEFAULT_MAX_SECONDS
 from media_tools import media_binary
 from parallel_audio import execute_parallel, mix_audio
 from process_control import check_cancel, owned_process
@@ -27,8 +27,8 @@ def build_asr_command(track,output,cfg,python,device):
          str(track.path),'--output',str(output),'--profile',cfg.profile,
          '--device',device,'--model',selected_model(cfg).strip(),
          '--language',cfg.language.strip(),'--blank-lines','0',
-         '--max-chars',str(cfg.caption_max_chars if cfg.caption_split else 56),
-         '--max-seconds',str(cfg.caption_max_seconds if cfg.caption_split else 6.0)]
+         '--max-chars',str(cfg.caption_max_chars if cfg.caption_split else DEFAULT_MAX_CHARS),
+         '--max-seconds',str(cfg.caption_max_seconds if cfg.caption_split else DEFAULT_MAX_SECONDS)]
     if asr=='faster' and cfg.compute_type!='auto':
         cmd+=['--compute-type',cfg.compute_type]
     if asr=='qwen':

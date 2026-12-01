@@ -4678,7 +4678,8 @@ class UnifiedApp:
                     self.log('[パラレル音声] 保存先: '+folder+'\n')
                     for name in names:self.log('[パラレル音声] '+name+'\n')
                     if has_transcript:
-                        merged=[name for name in names if Path(name).name in ('merged.txt','merged.csv')]
+                        merged=[name for name in names if Path(name).parent == Path(folder)
+                                and Path(name).suffix.lower() in ('.txt','.csv')]
                         if merged and result=='完了':
                             # No phantom queue row or unnecessary speaker editor.
                             observe_workspace_event(self,('transcript-saved',folder,merged,'完了'))

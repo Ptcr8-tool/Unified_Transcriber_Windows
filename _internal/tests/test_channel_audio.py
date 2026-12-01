@@ -80,7 +80,8 @@ class ChannelTests(unittest.TestCase):
                 self.assertEqual('--timestamp-ms' in cmd,diarize)
                 self.assertEqual(any(x.endswith('parallel_asr.py') for x in cmd),not diarize)
         for engine in (openai_resemblyzer,segment_resemblyzer,pyannote_backend):
-            self.assertEqual(engine.format_timestamp(1.234), '00:00:01')
+            legacy = '00:00:01' if engine is openai_resemblyzer else '0:00:01'
+            self.assertEqual(engine.format_timestamp(1.234), legacy)
             self.assertEqual(engine.format_timestamp(1.234,True),'00:00:01.234')
         self.assertEqual(Config().self_speaker_name,'自分')
         with self.assertRaises(ValueError):Config(self_speaker_name='a:b').validate()

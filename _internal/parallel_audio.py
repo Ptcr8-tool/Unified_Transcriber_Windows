@@ -403,6 +403,8 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             issue(f'回り込み低減に失敗しました。対象マイクの認識は実行しません: {exc}')
         manifest['echo']['reduction_status']=echo_status
         save_manifest()
+    if plan.mix and cancelled:
+        manifest['mix_status']='cancelled'
     if plan.mix and not cancelled:
         dest = folder/f'mix_{suffix}.{plan.mix_format}'
         try:

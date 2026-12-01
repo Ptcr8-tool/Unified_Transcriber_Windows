@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - '_internal/channel_audio.py'
+      - '_internal/echo_review.py'
+      - '_internal/tests/test_echo_reduce.py'
       - '_internal/parallel_*.py'
       - '_internal/ui_controls.py'
       - '_internal/studio_ui.py'
@@ -20,6 +22,9 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONUTF8: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      REQUIRE_ECHO_NUMPY: '1'
       PYTHONPATH: '_internal;_internal/tests'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -30,13 +35,18 @@ jobs:
           python-version: '3.11'
       - name: Compile source
         run: python -m compileall -q _internal
-      - name: Windows Tk, channel dispatch and existing GUI
-        run: python -m unittest -v test_channel_audio test_channel_audio_gui test_auto_scrollbar test_parallel_audio test_parallel_audio_gui test_v25_studio_ui test_navigation_panel test_v29_navigation test_ui_locale test_installer_ui
+      - name: Install NumPy for real DSP tests
+        run: python -m pip install --disable-pip-version-check --only-binary=:all: numpy==2.2.6
+      - name: Windows Tk, channel dispatch, echo reduction and existing GUI
+        run: python -m unittest -v test_echo_reduce test_channel_audio test_channel_audio_gui test_auto_scrollbar test_parallel_audio test_parallel_audio_gui test_v25_studio_ui test_navigation_panel test_v29_navigation test_ui_locale test_installer_ui
   real-media:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       PYTHONUTF8: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      REQUIRE_ECHO_NUMPY: '1'
       PYTHONPATH: '_internal:_internal/tests'
       CHANNEL_REQUIRE_FFMPEG: '1'
       PARALLEL_REQUIRE_FFMPEG: '1'
@@ -50,5 +60,7 @@ jobs:
       - name: Ensure FFmpeg and FFprobe
         run: |
           command -v ffmpeg && command -v ffprobe || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
-      - name: Real multi-stream video, FLAC, stereo, 4ch and existing mix
-        run: python -m unittest -v test_channel_audio test_parallel_audio
+      - name: Install NumPy for real DSP tests
+        run: python -m pip install --disable-pip-version-check --only-binary=:all: numpy==2.2.6
+      - name: Real multi-stream video, FLAC, stereo, 4ch, echo reduction and existing mix
+        run: python -m unittest -v test_echo_reduce test_channel_audio test_parallel_audio

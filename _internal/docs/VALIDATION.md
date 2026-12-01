@@ -1,6 +1,12 @@
-# 検証範囲（v1.0.5）
+# 検証範囲（v1.0.6）
 
 各正式版のビルド・検証結果は、リリースページに記載されたWindowsワークフローと成果物で確認できます。
+
+## パラレル音声の命名・発話分割改善（v1.0.6）
+
+- PR #27の7系統のCIが成功しました。新しい出力名、JSONの相対参照、部分結果の命名、同じ内容を異なる発話長で保存するグループ化、字幕設定の優先、実FFmpegのMixを回帰確認しています。
+- 実際の録音を用いた新しい分割設定の認識精度は未検証です。
+- [PR #27](https://github.com/Ptcr8-tool/Unified_Transcriber_Windows/pull/27) · [回帰試験](https://github.com/Ptcr8-tool/Unified_Transcriber_Windows/actions/runs/46578753314)
 
 ## パラレル音声機能の追加検証（v1.0.5）
 

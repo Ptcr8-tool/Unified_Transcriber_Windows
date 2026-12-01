@@ -37,6 +37,13 @@ class Track:
     path: Path
     speaker: str
     offset_ms: int = 0
+    stream: int | None = None
+    channel: int | None = None
+    diarize: bool = False
+
+    @property
+    def source_label(self):
+        return self.path.name if self.stream is None else f'{self.path.name} [stream {self.stream} CH{self.channel+1}]'
 
 @dataclass(frozen=True)
 class Utterance:
@@ -60,6 +67,11 @@ class ParallelPlan:
     channels: int = 2
     sample_rate: int = 48000
     blank_lines: int = 0
+    source_file: Path | None = None
+
+    @property
+    def source_name(self):
+        return self.source_file.stem if self.source_file is not None else self.source_dir.resolve().name
 
     def validate(self):
         source = self.source_dir.resolve()
@@ -78,12 +90,26 @@ class ParallelPlan:
         if self.mix:
             audio_codec_args(self.mix_format,self.bitrate,self.channels,self.sample_rate)
         seen, speakers = set(), set()
+        media = self.source_file.resolve() if self.source_file is not None else None
+        if media is not None:
+            from core import SUPPORTED_EXTENSIONS
+            if (not media.is_file() or self.source_file.is_symlink() or media.parent != source or
+                    media.suffix.lower() not in SUPPORTED_EXTENSIONS | AUDIO_EXTENSIONS):
+                raise ValueError('入力の音声・動画ファイルを確認してください。')
         for t in self.tracks:
             path = t.path.resolve()
-            if (t.path.is_symlink() or path.parent != source or not path.is_file()
-                    or path.suffix.lower() not in AUDIO_EXTENSIONS):
-                raise ValueError(f'フォルダー直下の音声ファイルを指定してください: {t.path.name}')
-            key = os.path.normcase(str(path))
+            if media is None:
+                if (t.path.is_symlink() or path.parent != source or not path.is_file()
+                        or path.suffix.lower() not in AUDIO_EXTENSIONS or
+                        t.stream is not None or t.channel is not None or t.diarize):
+                    raise ValueError(f'フォルダー直下の音声ファイルを指定してください: {t.path.name}')
+                key = os.path.normcase(str(path))
+            else:
+                if (path != media or t.path.is_symlink() or type(t.stream) is not int
+                        or not 0<=t.stream<10000 or type(t.channel) is not int or not 0<=t.channel<64
+                        or type(t.diarize) is not bool):
+                    raise ValueError('音声ストリーム・チャンネル番号が不正です。')
+                key = (t.stream,t.channel)
             if key in seen:
                 raise ValueError(f'同じ音声を複数回指定できません: {path.name}')
             seen.add(key)
@@ -154,7 +180,10 @@ def read_track(path: Path, track: Track, track_index: int) -> list[Utterance]:
         start += track.offset_ms
         if start >= 100000*3600*1000:
             raise ValueError('タイムスタンプが対応範囲を超えています。')
-        output.append(Utterance(start,track.speaker,m['text'],track.path.name,track_index,sequence))
+        # Give independent diarization namespaces to each channel. Fixed
+        # labels are never overwritten by a model-generated speaker number.
+        speaker = f'{track.speaker} / {m["speaker"].strip()}' if track.diarize else track.speaker
+        output.append(Utterance(start,speaker,m['text'],track.source_label,track_index,sequence))
     return output
 
 def chronological(rows: Sequence[Utterance]) -> list[Utterance]:
@@ -164,12 +193,13 @@ def chronological(rows: Sequence[Utterance]) -> list[Utterance]:
 def render_text(rows: Sequence[Utterance], *, blank_lines=0, header='', tracks=()) -> str:
     if not 0 <= blank_lines <= 10:
         raise ValueError('発話間の空行数が不正です。')
-    prefix = ('# 文字起こし情報\n音声認識方式: パラレル音声（話者はファイル名）\n'
-              'エスケープ形式: backslash-v1\n')
+    channel_mode = any(t.stream is not None for t in tracks)
+    mode = 'チャンネル別音声（固定話者／話者分離）' if channel_mode else 'パラレル音声（話者はファイル名）'
+    prefix = f'# 文字起こし情報\n音声認識方式: {mode}\nエスケープ形式: backslash-v1\n'
     if header:
         prefix += '# ' + header + '\n'
     for t in tracks:
-        safe_file=' '.join(t.path.name.splitlines())
+        safe_file=' '.join(t.source_label.splitlines())
         prefix += f'# {t.speaker} ← {safe_file} / offset={t.offset_ms/1000:.3f}s\n'
     prefix += '--- 文字起こし本文 ---\n\n'
     lines = [f'[{timestamp_ms(u.time_ms)}] {u.speaker}: {encode_escaped_text(u.text)}' for u in rows]
@@ -188,9 +218,9 @@ def render_csv(rows: Sequence[Utterance], *, model='', asr='', device='', when='
             'model':model,'asr':asr,'device':device})
     return output.getvalue()
 
-def source_name_suffix(source_dir: Path) -> str:
-    """Use the original folder name, retaining a stable digest if shortening it."""
-    original = source_dir.resolve().name
+def source_name_suffix(source_dir: Path, *, source_file: Path | None = None) -> str:
+    """Use the input folder name or media stem; retain a stable digest if shortened."""
+    original = source_file.stem if source_file is not None else source_dir.resolve().name
     label = re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',original).strip(' .') or 'audio'
     if len(label) > 80:
         digest = hashlib.sha256(original.encode('utf-8')).hexdigest()[:10]
@@ -201,7 +231,7 @@ def source_name_suffix(source_dir: Path) -> str:
 def result_directory(plan: ParallelPlan) -> Path:
     root = plan.output_root.resolve()
     root.mkdir(parents=True,exist_ok=True)
-    label = source_name_suffix(plan.source_dir)
+    label = source_name_suffix(plan.source_dir,source_file=plan.source_file)
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     for index in range(10000):
         folder = root / (f'{label}_parallel_{stamp}' + (f'_{index}' if index else ''))
@@ -291,12 +321,14 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
         raise ValueError('処理に必要な実行環境がありません。')
     check_cancel(cancel)
     folder = result_directory(plan)
-    suffix = source_name_suffix(plan.source_dir)
+    suffix = source_name_suffix(plan.source_dir,source_file=plan.source_file)
     manifest_path = folder/f'tracks_{suffix}.json'
     entries = [{'file':t.path.name,'speaker':t.speaker,'offset_ms':t.offset_ms,
+                'stream':t.stream,'channel':t.channel,'diarize':t.diarize,
                 'status':'pending' if plan.transcript else 'not_requested'} for t in plan.tracks]
     manifest = {'version':1,'source_folder':str(plan.source_dir.resolve()),
-                'source_name':plan.source_dir.resolve().name,'output_name_suffix':suffix,
+                'source_name':plan.source_name,'source_file':str(plan.source_file) if plan.source_file is not None else None,
+                'output_name_suffix':suffix,
                 'timeline':'decoded audio start + offset_ms','tracks':entries,
                 'mix_status':'pending' if plan.mix else 'not_requested',
                 'transcript_status':'pending' if plan.transcript else 'not_requested',
@@ -347,17 +379,20 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
             raw=track_folder/f'{index+1:03d}-{name}.txt'
             try:
                 report(f'文字起こし {index+1}/{len(plan.tracks)}: {track.speaker} / {track.path.name}')
-                transcribe(track,raw,index,len(plan.tracks))
+                warning = transcribe(track,raw,index,len(plan.tracks))
                 # A completed child result remains recoverable even if Stop was
                 # pressed just as it finished. The merged filename stays partial.
                 track_rows=chronological(read_track(raw,track,index))
                 write_transcript_atomic(raw,render_text(track_rows,
                     blank_lines=plan.blank_lines,tracks=(track,)))
                 rows.extend(track_rows)
-                successful+=1
-                entries[index].update(status='complete' if track_rows else 'no_speech',
+                if not warning:
+                    successful+=1
+                entries[index].update(status='partial' if warning else 'complete' if track_rows else 'no_speech',
                                       utterances=len(track_rows),transcript=raw.relative_to(folder).as_posix())
                 files.append(raw)
+                if warning:
+                    issue(f'話者分離注意: {track.source_label}: {warning}')
             except InterruptedError:
                 entries[index]['status']='cancelled'
                 cancelled=True
@@ -373,7 +408,7 @@ def execute_parallel(plan: ParallelPlan, *, transcribe: Callable | None = None,
         rows=chronological(rows)
         complete=successful==len(plan.tracks) and not cancelled
         manifest['transcript_status']='complete' if complete else 'cancelled' if cancelled else 'partial' if successful else 'failed'
-        if successful:
+        if successful or rows:
             stem='merged' if complete else 'merged_partial'
             message='' if complete else f'未完了: {successful}/{len(plan.tracks)} トラックの結果（失敗・中断分を含みません）'
             when=datetime.now().isoformat(timespec='seconds')

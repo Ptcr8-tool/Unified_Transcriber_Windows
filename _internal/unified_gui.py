@@ -379,7 +379,7 @@ class SettingsDialog:
         self.vars = {key: tk.StringVar(self.win, str(getattr(self.cfg, key))) for key in (
             'model_openai', 'model_faster', 'qwen_model', 'qwen_aligner', 'qwen_max_tokens',
             'language', 'device', 'compute_type', 'max_speakers', 'diarization_unit', 'speaker_mode',
-            'speakers', 'threshold', 'segment_length', 'merge_gap', 'output_dir')}
+            'speakers', 'threshold', 'segment_length', 'merge_gap', 'output_dir', 'self_speaker_name')}
         self.output_root = tk.StringVar(self.win, self.cfg.output_root or str(default_output_root()))
         self.same_input = tk.BooleanVar(self.win, self.cfg.output_same_as_input)
         if self.cfg.output_same_as_input:
@@ -509,6 +509,8 @@ class SettingsDialog:
             '固定長を選んだときのみ適用。既定20秒。')
         self.f_gap = self.field(tab, 7, '発話結合の間隔 (秒)', 'merge_gap',
             'faster-whisper / Qwenの結果表示で隣接する同一話者を結合。')
+        self.field(tab, 8, '自分の話者名', 'self_speaker_name',
+            'L/R分離・チャンネル別文字起こしで、マイク側の固定話者名に使用します。')
 
     def _create_output(self) -> None:
         tab, _canvas = self.scrollable_tab(self.output_tab)

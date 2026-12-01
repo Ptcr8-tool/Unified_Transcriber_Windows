@@ -128,6 +128,7 @@ class Config:
     output_dir: str = ''
     output_same_as_input: bool = False
     auto_open_speaker: bool = False
+    self_speaker_name: str = '自分'  # fixed microphone label in channel import
     theme_mode: str = 'system'
     onboarding_seen: bool = False
     capture_setup_complete: bool = False
@@ -199,6 +200,10 @@ class Config:
             raise ValueError('更新確認は毎回・1〜365日ごと・なしから選択してください。')
         if len(self.update_last_checked) > 64:
             raise ValueError('更新確認日時を確認してください。')
+        if (not self.self_speaker_name.strip() or self.self_speaker_name != self.self_speaker_name.strip()
+                or len(self.self_speaker_name)>100 or ':' in self.self_speaker_name
+                or any(ord(c)<32 or ord(c)==127 for c in self.self_speaker_name)):
+            raise ValueError('自分の話者名は100文字以内、コロン・制御文字なしで指定してください。')
         if self.ui_language not in ('ja', 'en'):
             raise ValueError('画面表示言語は日本語または英語を選択してください。')
         if self.theme_mode not in ('system', 'light', 'dark'):
